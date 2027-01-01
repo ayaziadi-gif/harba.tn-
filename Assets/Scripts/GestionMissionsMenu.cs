@@ -129,7 +129,7 @@ public partial class GestionMissions
                 else if (entree) ChoisirHeros(Heros.Tous[focusGalerie]);
                 else if (kb.rKey.wasPressedThisFrame && kb.leftShiftKey.isPressed)
                 {
-                    // test : tout remettre a zero (seul Ba5ano reste)
+                    // test : tout remettre a zero (seul Zgaw reste)
                     Heros.RemettreAZero();
                     try { if (apparence != null) apparence.ChangerChauffeur(); } catch (System.Exception e) { Debug.LogException(e); }
                     focusGalerie = 0;
@@ -267,7 +267,7 @@ public partial class GestionMissions
     {
         float W = Screen.width, H = Screen.height, u = StyleUI.Unite;
         FondCinema(0.62f, 0.9f);
-        Logo(W * 0.055f, H * 0.1f, 1f, Apparition(0.1f, 0.9f));
+        Logo(W * 0.055f, H * 0.08f, 0.8f, Apparition(0.1f, 0.9f));   // (Phase 5) titre un peu plus petit : il ne passe plus sur le pick-up
 
         // Les boutons
         float x = W * 0.055f, y = H * 0.44f, bw = Mathf.Min(W * 0.33f, 50f * u), bh = 6.4f * u, ecart = 1.1f * u;
@@ -320,9 +320,13 @@ public partial class GestionMissions
             GUI.Label(r, ar, s);
             hautDroite += u * 5f;
         }
-        GUIStyle prog = StyleUI.Texte(1.5f, StyleUI.A(StyleUI.Creme, 0.75f), TextAnchor.UpperRight);
-        GUI.Label(new Rect(W - u * 40f - u * 3f, hautDroite, u * 40f, u * 2.5f),
-                  "Livraisons reussies : " + Heros.Livraisons + "   ·   Personnages : " + nb + " / " + total, prog);
+        // (sur un panneau sombre : sinon le texte passe sur l'enseigne du depot et on ne le lit pas)
+        GUIStyle prog = StyleUI.Texte(1.5f, StyleUI.Creme, TextAnchor.MiddleCenter, true);
+        string tprog = "Livraisons reussies : " + Heros.Livraisons + "   ·   Personnages : " + nb + " / " + total;
+        float lp = prog.CalcSize(new GUIContent(tprog)).x + u * 3f;
+        Rect rp = StyleUI.Net(new Rect(W - lp - u * 3f, hautDroite, lp, u * 3.2f));
+        StyleUI.Panneau(rp, StyleUI.A(StyleUI.Nuit, 0.8f));
+        GUI.Label(rp, tprog, prog);
 
         // Carte du personnage choisi (en bas a droite)
         CarteHerosAccueil();
@@ -343,9 +347,12 @@ public partial class GestionMissions
         }
 
         // Demo pour le professeur
+        // (l'aide passe SOUS les boutons, jamais dessus)
         float dy = H - u * 7.6f;
-        GUIStyle aide = StyleUI.Texte(1.35f, StyleUI.A(StyleUI.Creme, 0.55f), TextAnchor.MiddleLeft);
-        GUI.Label(new Rect(x, dy - u * 3.2f, W * 0.6f, u * 2.4f), "ENTREE : lancer   ·   M : musique   ·   clique sur ton personnage", aide);
+        float yAide = Mathf.Max(dy - u * 3.2f, y + u * 0.6f);
+        dy = Mathf.Max(dy, yAide + u * 3.2f);
+        GUIStyle aide = StyleUI.Texte(1.35f, StyleUI.A(Color.white, 0.85f), TextAnchor.MiddleLeft);
+        StyleUI.TexteContour(new Rect(x, yAide, W * 0.6f, u * 2.4f), "ENTREE : lancer   ·   M : musique   ·   clique sur ton personnage", aide, 1f);
         if (NiveauDebloque < 3 && StyleUI.BoutonPetit(new Rect(x, dy, u * 16f, u * 2.8f), "demo1", "Demo : tous les niveaux", StyleUI.A(StyleUI.Creme, 0.6f)))
         {
             NiveauDebloque = 3;
@@ -385,10 +392,8 @@ public partial class GestionMissions
         if (p != null) { StyleUI.Image(new Rect(r.x + u * 1.4f, r.y + u, tp, tp), p, StyleUI.A(Color.white, a)); StyleUI.Cadre(new Rect(r.x + u * 1.4f, r.y + u, tp, tp), StyleUI.A(f.theme, 0.8f * a)); }
         float tx = r.x + u * 2.4f + (p != null ? tp : 0f);
         GUI.Label(new Rect(tx, r.y + u * 1.2f, l, u * 2f), "AU VOLANT CE SOIR", StyleUI.Texte(1.2f, StyleUI.A(StyleUI.Creme, 0.55f * a), TextAnchor.UpperLeft, true));
-        GUI.Label(new Rect(tx, r.y + u * 2.8f, l, u * 4.5f), f.nom.ToUpper(), StyleUI.Texte(3.6f, StyleUI.A(StyleUI.Creme, a), TextAnchor.UpperLeft, false, true));
-        GUI.Label(new Rect(tx, r.y + u * 7.0f, l, u * 2f), f.titre, StyleUI.Texte(1.4f, StyleUI.A(f.theme, a), TextAnchor.UpperLeft, true));
-        GUI.Label(new Rect(tx, r.y + u * 9.4f, r.xMax - tx - u, u * 5f), "Atout : <b>" + f.atoutNom + "</b>\n" + f.atoutTexte,
-                  StyleUI.Texte(1.3f, StyleUI.A(StyleUI.Creme, 0.75f * a), TextAnchor.UpperLeft, false, false, true));
+        GUI.Label(new Rect(tx, r.y + u * 3.6f, l, u * 4.5f), f.nom.ToUpper(), StyleUI.Texte(3.6f, StyleUI.A(StyleUI.Creme, a), TextAnchor.UpperLeft, false, true));
+        // (plus de titre ni d'atout ecrits : juste le nom)
     }
 
     void BulleDuDecor()
@@ -406,7 +411,7 @@ public partial class GestionMissions
         float l = Mathf.Min(34f * u, W * 0.3f), hb = 9f * u;
         Vector2 pointe = new Vector2(sp.x, Screen.height - sp.y);
         Rect r = new Rect(Mathf.Clamp(pointe.x - l * 0.35f, W * 0.42f, W - l - u * 2f), pointe.y - hb - u * 3f, l, hb);
-        r.y = Mathf.Max(u * 5f, r.y);
+        r.y = Mathf.Max(u * 13.5f, r.y);   // (Phase 5) sous l'argent et "Livraisons reussies", jamais dessus
         Color avant = GUI.color;
         GUI.color = new Color(1f, 1f, 1f, a);
         StyleUI.Bulle(r, h.Fiche.nom, "« " + StyleUI.Machine(t, tb) + " »", h.Fiche.theme, pointe);
@@ -491,7 +496,6 @@ public partial class GestionMissions
         if (p != null) StyleUI.Image(new Rect(rc.x + u * 1.2f, rc.y + u * 0.8f, tp, tp), p, Color.white);
         float tx = rc.x + u * 2.2f + (p != null ? tp : 0f);
         GUI.Label(new Rect(tx, rc.y + u * 0.9f, rc.width, u * 3.4f), f.nom.ToUpper(), StyleUI.Texte(2.6f, StyleUI.Creme, TextAnchor.UpperLeft, false, true));
-        GUI.Label(new Rect(tx, rc.y + u * 4.2f, rc.xMax - tx - u * 8f, u * 3.5f), "Atout : " + f.atoutNom, StyleUI.Texte(1.4f, f.theme, TextAnchor.UpperLeft, true));
         if (StyleUI.BoutonPetit(new Rect(rc.xMax - u * 9f, rc.y + u * 2.4f, u * 8f, u * 3.2f), "changer", "CHANGER", f.theme))
         {
             focusGalerie = Heros.Index(f);
@@ -545,53 +549,19 @@ public partial class GestionMissions
         StyleUI.Panneau(rf, StyleUI.A(StyleUI.Nuit, 0.82f));
         StyleUI.Rectangle(new Rect(rf.x + u, rf.y, rf.width - u * 2f, u * 0.4f), ok ? f.theme : StyleUI.A(StyleUI.Ocre, 0.6f));
         float fx = rf.x + u * 2f, fl = rf.width - u * 4f, fy = rf.y + u * 1.6f;
-        GUI.Label(new Rect(fx, fy, fl, u * 2f), f.titre, StyleUI.Texte(1.4f, StyleUI.A(ok ? f.theme : StyleUI.Ocre, a), TextAnchor.UpperLeft, true));
-        fy += u * 2.1f;
+        // Juste le nom, et s'il est bloque : quel niveau le debloque (pas d'histoire, pas d'atout)
+        fy += u * 1f;
         GUI.Label(new Rect(fx, fy, fl, u * 5.5f), f.nom.ToUpper(), StyleUI.Texte(4.4f, StyleUI.A(StyleUI.Creme, a), TextAnchor.UpperLeft, false, true));
-        fy += u * 5.4f;
-        GUI.Label(new Rect(fx, fy, fl, u * 2f), f.age + "  ·  " + f.origine, StyleUI.Texte(1.4f, StyleUI.A(StyleUI.Creme, 0.6f * a), TextAnchor.UpperLeft));
-        fy += u * 2.8f;
-        GUIStyle corps = StyleUI.Texte(1.45f, StyleUI.A(StyleUI.Creme, 0.85f * a), TextAnchor.UpperLeft, false, false, true);
-        GUIStyle etiquette = StyleUI.Texte(1.15f, StyleUI.A(StyleUI.Or, 0.8f * a), TextAnchor.UpperLeft, true);
-        GUI.Label(new Rect(fx, fy, fl, u * 2f), "PERSONNALITE", etiquette);
-        fy += u * 1.8f;
-        float hp = corps.CalcHeight(new GUIContent(f.personnalite), fl);
-        GUI.Label(new Rect(fx, fy, fl, hp), f.personnalite, corps);
-        fy += hp + u * 1.2f;
+        fy += u * 6.4f;
         if (ok)
-        {
-            GUI.Label(new Rect(fx, fy, fl, u * 2f), "SON HISTOIRE", etiquette);
-            fy += u * 1.8f;
-            float hh = corps.CalcHeight(new GUIContent(f.histoire), fl);
-            GUI.Label(new Rect(fx, fy, fl, hh), f.histoire, corps);
-            fy += hh + u * 1.2f;
-            // la phrase typique en derja
-            GUIStyle q = StyleUI.Texte(1.6f, StyleUI.A(StyleUI.Creme, a), TextAnchor.UpperLeft, false, false, true);
-            q.fontStyle = FontStyle.Italic;
-            float hq = q.CalcHeight(new GUIContent("« " + f.phrase + " »"), fl - u * 2f) + u * 1.6f;
-            Rect rq = new Rect(fx, fy, fl, hq);
-            StyleUI.Panneau(rq, StyleUI.A(f.theme, 0.16f * a));
-            StyleUI.Rectangle(new Rect(rq.x, rq.y + u * 0.5f, u * 0.3f, rq.height - u), f.theme);
-            GUI.Label(new Rect(rq.x + u * 1.3f, rq.y + u * 0.8f, fl - u * 2f, hq), "« " + f.phrase + " »", q);
-            fy += hq + u * 1.2f;
-            // l'atout
-            GUI.Label(new Rect(fx, fy, fl, u * 2f), "ATOUT : " + f.atoutNom, etiquette);
-            fy += u * 1.8f;
-            GUI.Label(new Rect(fx, fy, fl, u * 3.6f), f.atoutTexte, corps);
-        }
+            GUI.Label(new Rect(fx, fy, fl, u * 3f), "DEBLOQUE", StyleUI.Texte(2f, StyleUI.A(StyleUI.Vert, a), TextAnchor.UpperLeft, true));
         else
         {
-            GUI.Label(new Rect(fx, fy, fl, u * 2f), "POUR LE DEBLOQUER", etiquette);
-            fy += u * 2f;
+            GUI.Label(new Rect(fx, fy, fl, u * 3f), "BLOQUE", StyleUI.Texte(2f, StyleUI.A(StyleUI.Ocre, a), TextAnchor.UpperLeft, true));
+            fy += u * 3.4f;
             GUI.Label(new Rect(fx, fy, fl, u * 3.5f), f.Condition, StyleUI.Texte(1.8f, StyleUI.A(StyleUI.Creme, a), TextAnchor.UpperLeft, true, false, true));
             fy += u * 3.6f;
             StyleUI.Barre(new Rect(fx, fy, fl, u * 1.2f), f.Progression, f.theme);
-            fy += u * 1.7f;
-            GUI.Label(new Rect(fx, fy, fl, u * 2f), f.TexteProgression, StyleUI.Texte(1.3f, StyleUI.A(StyleUI.Creme, 0.7f), TextAnchor.UpperLeft));
-            fy += u * 3f;
-            GUI.Label(new Rect(fx, fy, fl, u * 2f), "ATOUT : " + f.atoutNom, etiquette);
-            fy += u * 1.8f;
-            GUI.Label(new Rect(fx, fy, fl, u * 3.6f), f.atoutTexte + "\nSon histoire et sa phrase se devoilent au deblocage.", corps);
         }
 
         // boutons sous la fiche
@@ -600,25 +570,6 @@ public partial class GestionMissions
         string tb = !ok ? "VERROUILLE" : (choisi ? "✔  AU VOLANT" : "CHOISIR  [Entree]");
         if (StyleUI.BoutonAction(new Rect(rf.x, by, lf * 0.5f, u * 4.6f), "choisir", tb, ok ? (choisi ? StyleUI.Vert * 0.8f : StyleUI.Rouge) : new Color(0.3f, 0.3f, 0.32f), ok && !choisi))
             ChoisirHeros(f);
-        if (ok)
-        {
-            string[] noms = { "ATTENTE", "MARCHE", "VICTOIRE", "DEFAITE", "REACTION" };
-            HerosVivant.Anim[] anims = { HerosVivant.Anim.Attente, HerosVivant.Anim.Marche, HerosVivant.Anim.Victoire, HerosVivant.Anim.Defaite, HerosVivant.Anim.Reaction };
-            float lb = (lf * 0.5f - u * 1.2f) / 3f, hb = u * 2.1f;
-            for (int i = 0; i < noms.Length; i++)
-            {
-                Rect rb = new Rect(rf.x + lf * 0.5f + u * 1.2f + (i % 3) * (lb + u * 0.3f) - u * 0.6f, by + (i / 3) * (hb + u * 0.4f), lb, hb);
-                if (StyleUI.BoutonPetit(rb, "anim" + i, noms[i], f.theme))
-                    Decor.JouerAnim(anims[i], anims[i] == HerosVivant.Anim.Reaction ? 0.8f : 3.2f);
-            }
-            if (StyleUI.BoutonPetit(new Rect(rf.x + lf * 0.5f + u * 1.2f + 2f * (lb + u * 0.3f) - u * 0.6f, by + hb + u * 0.4f, lb, hb), "revoir", "CINEMATIQUE", StyleUI.Or))
-            {
-                presentationDepuisGalerie = true;
-                AllerA(Ecran.Presentation);
-                Decor.Presentation(f);
-            }
-        }
-
         // ---- les cartes (en bas)
         CartesGalerie(hautCartes);
 
@@ -672,9 +623,10 @@ public partial class GestionMissions
             StyleUI.Panneau(r, StyleUI.A(Color.Lerp(new Color(0.07f, 0.08f, 0.12f), ok ? f.theme : new Color(0.3f, 0.1f, 0.08f), 0.18f + s * 0.12f), 0.95f));
             // portrait
             Rect rp = new Rect(r.x + u * 0.7f, r.y + u * 0.7f, r.width - u * 1.4f, r.width - u * 1.4f);
-            Texture p = DecorMenu.Portrait(f, !ok);
-            if (p != null) StyleUI.Image(rp, p, ok ? Color.white : new Color(0.55f, 0.55f, 0.6f));
-            else StyleUI.Panneau(rp, StyleUI.A(Color.black, 0.5f));
+            // l'initiale en grand (les vrais personnages 3D sont au-dessus, dans le decor)
+            StyleUI.Panneau(rp, StyleUI.A(ok ? f.theme : new Color(0.25f, 0.25f, 0.28f), ok ? 0.85f : 0.6f));
+            StyleUI.TexteContour(rp, f.nom.Length > 0 ? f.nom.Substring(0, 1).ToUpper() : "?",
+                StyleUI.Texte(9f, ok ? Color.white : StyleUI.A(Color.white, 0.5f), TextAnchor.MiddleCenter, false, true), 3f);
             if (!ok)
             {
                 // cadenas
@@ -683,17 +635,12 @@ public partial class GestionMissions
                 StyleUI.Cadre(new Rect(rl.x + u * 0.8f, rl.y - u * 2f, u * 2.4f, u * 3.2f), StyleUI.A(StyleUI.Ocre, 0.9f));
                 GUI.Label(new Rect(rp.x, rp.yMax - u * 2.6f, rp.width, u * 2.4f), "?", StyleUI.Texte(2f, StyleUI.A(StyleUI.Creme, 0.5f), TextAnchor.MiddleCenter, true));
             }
-            if (choisi)
-            {
-                Rect rc = new Rect(rp.x + u * 0.5f, rp.y + u * 0.5f, u * 9f, u * 2.2f);
-                StyleUI.Panneau(rc, StyleUI.Vert * 0.85f);
-                GUI.Label(rc, "AU VOLANT", StyleUI.Texte(1.1f, StyleUI.Nuit, TextAnchor.MiddleCenter, true));
-            }
+            if (choisi)   // petit rond vert "au volant", DANS la carte
+                StyleUI.Panneau(new Rect(rp.xMax - u * 2.6f, rp.y + u * 0.8f, u * 1.8f, u * 1.8f), StyleUI.Vert, 0.9f);
             float ty = rp.yMax + u * 0.6f;
             GUI.Label(new Rect(r.x + u * 0.8f, ty, r.width - u * 1.6f, u * 2.6f), f.nom, StyleUI.Texte(1.6f, ok ? StyleUI.Creme : StyleUI.A(StyleUI.Creme, 0.55f), TextAnchor.UpperLeft, false, true));
             ty += u * 2.5f;
-            if (ok) GUI.Label(new Rect(r.x + u * 0.8f, ty, r.width - u * 1.6f, u * 2f), f.atoutNom, StyleUI.Texte(1.05f, f.theme, TextAnchor.UpperLeft, true));
-            else
+            if (!ok)
             {
                 StyleUI.Barre(new Rect(r.x + u * 0.8f, ty + u * 0.3f, r.width - u * 1.6f, u * 0.8f), f.Progression, f.theme);
                 GUI.Label(new Rect(r.x + u * 0.8f, ty + u * 1.3f, r.width - u * 1.6f, u * 2f), f.TexteProgression, StyleUI.Texte(1f, StyleUI.A(StyleUI.Creme, 0.6f), TextAnchor.UpperLeft));

@@ -20,6 +20,8 @@ public class VoitureController : MonoBehaviour
     public Transform visuelAvantGauche, visuelAvantDroite, visuelArriereGauche, visuelArriereDroite;
 
     [Header("Moteur")]
+    // 1 = moteur normal ; 0 = reservoir vide (Essence.cs)
+    public static float FacteurEssence = 1f;
     public float forceMoteur = 2500f;        // couple par roue (N.m)
     public float forceFrein = 5000f;
     public float vitesseMaxKmh = 120f;
@@ -76,6 +78,26 @@ public class VoitureController : MonoBehaviour
 
         // Roues visuelles : les objets "Visuel_..." (ou les cylindres) les plus proches de chaque roue
         Transform[] choisis = { visuelAvantGauche, visuelAvantDroite, visuelArriereGauche, visuelArriereDroite };
+
+        // (Phase 5, affichage seulement) Dans la scene, "Visuel_AvD" etait au milieu (x = 0) et "Visuel_ArD"
+        // pose sur la roue arriere GAUCHE : roue arriere doublee (le "8") et cote droit sans roues au menu.
+        // On prend d'abord la roue visuelle qui porte le meme nom que la roue physique (WC_AvD -> Visuel_AvD)
+        // et on la remet a la place de sa roue. La conduite (WheelCollider) ne change pas.
+        for (int i = 0; i < 4; i++)
+        {
+            if (choisis[i] != null || roues[i] == null) continue;
+            string nomRoue = roues[i].name;
+            int tiret = nomRoue.LastIndexOf('_');
+            if (tiret < 0) continue;
+            Transform v = null;
+            foreach (Transform t in GetComponentsInChildren<Transform>(true))
+                if (t.name == "Visuel" + nomRoue.Substring(tiret)) { v = t; break; }
+            if (v == null || v.parent != roues[i].transform.parent) continue;
+            Vector3 lp = v.localPosition, lr = roues[i].transform.localPosition;
+            v.localPosition = new Vector3(lr.x, lp.y, lr.z);
+            choisis[i] = v;
+        }
+
         for (int i = 0; i < 4; i++)
         {
             if (choisis[i] != null || roues[i] == null) continue;
@@ -172,12 +194,12 @@ public class VoitureController : MonoBehaviour
         if (gaz > 0f)
         {
             if (vAvant < -1f) freinage = forceFrein;                       // on roulait en arriere : freiner
-            else if (vAvant * 3.6f < vitesseMaxKmh) couple = forceMoteur * gaz;
+            else if (vAvant * 3.6f < vitesseMaxKmh) couple = forceMoteur * gaz * FacteurEssence;
         }
         else if (gaz < 0f)
         {
             if (vAvant > 1f) freinage = forceFrein;                        // on roulait en avant : freiner
-            else if (-vAvant * 3.6f < vitesseMaxArriereKmh) couple = forceMoteur * 0.6f * gaz;
+            else if (-vAvant * 3.6f < vitesseMaxArriereKmh) couple = forceMoteur * 0.6f * gaz * FacteurEssence;
         }
         else freinage = forceFrein * 0.08f;                                // frein moteur
 
@@ -268,8 +290,11 @@ public class VoitureController : MonoBehaviour
     {
         if (!enabled) return;
         GUIStyle st = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold };
-        st.normal.textColor = Color.black;
-        GUI.Label(new Rect(14, 14, 400, 36), Mathf.RoundToInt(VitesseKmh) + " km/h", st);
+        st.normal.textColor = Color.white;
+        // (Phase 5) Pendant la course, la vitesse est deja affichee par le compteur en bas a droite (TableauDeBord)
+        // ou par le cadran de la vue interieure : on n'affiche plus ce 2e "km/h" en haut a gauche.
+        if (!GestionMissions.EnJeu)
+            StyleUI.TexteContour(new Rect(14, 14, 400, 36), Mathf.RoundToInt(VitesseKmh) + " km/h", st);
         if (transform.up.y < 0.7f)
         {
             st.fontSize = 20;

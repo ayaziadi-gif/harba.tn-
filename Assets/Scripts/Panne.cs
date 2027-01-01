@@ -146,12 +146,16 @@ public class Panne : MonoBehaviour
             bool allume = Mathf.Repeat(Time.time, 0.8f) < 0.5f;
             Color avant = GUI.color;
             GUI.color = allume ? new Color(1f, 0.15f, 0.1f) : new Color(0.4f, 0.05f, 0.05f);
-            GUI.DrawTexture(new Rect(Screen.width / 2f - 230f, Screen.height - 110f, 26f, 26f), Texture2D.whiteTexture);
+            // En HAUT de l'ecran, centre : il ne passe plus sous le compteur
+            float u = StyleUI.Unite;
+            Rect zone = new Rect(Screen.width / 2f - u * 20f, Screen.height * 0.13f, u * 40f, u * 3f);
+            StyleUI.Panneau(zone, new Color(0f, 0f, 0f, 0.6f), u * 0.6f);
+            GUI.DrawTexture(new Rect(zone.x + u * 0.9f, zone.y + u * 0.8f, u * 1.4f, u * 1.4f), Texture2D.whiteTexture);
             GUI.color = avant;
-            GUIStyle s = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold };
-            s.normal.textColor = new Color(1f, 0.2f, 0.15f);
             string prix = OptionsJeu.Actuel.avecArgent ? " (" + OptionsJeu.Actuel.prixReparation + " DT)" : "";
-            GUI.Label(new Rect(Screen.width / 2f - 196f, Screen.height - 114f, 600f, 34f), "PANNE : arrete-toi et appuie sur P pour reparer" + prix, s);
+            StyleUI.TexteContour(new Rect(zone.x + u * 2.8f, zone.y, zone.width - u * 3.2f, zone.height),
+                "PANNE : arrete-toi et appuie sur P pour reparer" + prix,
+                StyleUI.Texte(Mathf.RoundToInt(u * 1.25f), new Color(1f, 0.35f, 0.3f), TextAnchor.MiddleCenter, true), 2);
         }
 
         if (Time.time < finMessage && message != "")

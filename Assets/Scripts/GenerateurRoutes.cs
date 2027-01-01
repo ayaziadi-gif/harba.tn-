@@ -18,6 +18,7 @@ public enum StyleRoute { Goudron, Piste, Montagne }
 // - La police garee sur les routes depend du NIVEAU (1, 2, 3) choisi dans le menu.
 // Utilisation : script sur un objet vide en 0,0,0 ->
 // clic droit sur le titre du composant -> "Generer les routes".
+[DefaultExecutionOrder(-1000)]   // regenere (si besoin) le niveau AVANT tous les autres scripts
 public class GenerateurRoutes : MonoBehaviour
 {
     [System.Serializable]
@@ -114,6 +115,35 @@ public class GenerateurRoutes : MonoBehaviour
     [Range(0f, 1f)] public float partOliviers = 0.35f;   // le reste : figuiers de Barbarie (hendi)
     public float densiteBuissons = 1f;
 
+    [Header("Le bord de la route (version 3)")]
+    public bool avecVillages = false;          // decoche = pas de maisons, cafes, kiosques ni mosquees : juste la route
+    public bool avecPanneauxDroles = true;     // les panneaux en derja pour faire rire
+    public float espacementPanneaux = 110f;    // un panneau tous les 110 m environ
+    public bool avecRaccourcis = true;
+    public bool avecRoutesDeFuite = true;
+    [Tooltip("Coche = un talus de sable (sater) entre les routes : on ne passe plus d'une route a l'autre par le desert.")]
+    public bool avecSaterEntreRoutes = true;      // une piste qui contourne CHAQUE police garee (tu la vois de loin : tu prends la piste)
+    [Tooltip("Coche = si le niveau a ete genere avec une ancienne version, il est regenere tout seul au Play.")]
+    public bool regenererSiAncien = true;
+    public const int VERSION_NIVEAU = 9;   // 8 = Phase 5 : couleurs de la charte, textures, palmiers varies
+    [SerializeField, HideInInspector] int versionNiveau;         // des pistes secondaires qui quittent la route et la rejoignent plus loin
+    [TextArea(2, 3)]
+    public string[] panneauxDroles =           // ligne 1 = derja (gros), ligne 2 = francais (petit)
+    {
+        "SFAX : BA3ID...\nW EL POLICE : 9RIB|Sfax : loin. La police : tout pres.",
+        "RALENTI !\nHAMMA YCHOUF FIK|Ralentis ! Hamma te regarde.",
+        "ATTENTION :\n3ANZA 3AL TRIQ, HIYA EL BOSS|Attention : chevre sur la route. C'est elle la patronne.",
+        "KEN TETCHED,\nMA TA3REFNICH|Si tu te fais arreter, on ne se connait pas.",
+        "EL BIDOUN MOUCH\nLEL BI3 HNA|Les bidons ne se vendent pas ici.",
+        "MA TETLEFTCH...\nEL TRIQ WE7DA|Ne te perds pas... il n'y a qu'une route.",
+        "PNEU CREVE ?\nSABR W FLOUS|Pneu creve ? Patience et argent.",
+        "HNA EL RESEAU\nYO5REJ W YED5OL|Ici le reseau va et vient.",
+        "ZID CHWAYA...\nLA, MOUCH HAKKA !|Accelere un peu... non, pas comme ca !",
+        "KARHBA BLA BLAKA =\nKARHBA BLA ESM|Voiture sans plaque = voiture sans nom.",
+        "LBLAKA ?\nCHNOWA LBLAKA ?|La plaque ? Quelle plaque ?",
+        "DERNIER CAFE\nAVANT 200 KM DE SABLE|Dernier cafe avant 200 km de sable.",
+    };
+
     [Header("Contrebandiers concurrents")]
     public bool avecConcurrents = true;
     public float vitesseRivalRouge = 19f;      // m/s sur route droite
@@ -132,6 +162,7 @@ public class GenerateurRoutes : MonoBehaviour
     Material matSol, matDepart, matArrivee, matPolice, matRadar, matTerre, matMuret, matBlanc;
     Material matOued, matEau, matNoir, matBache;
     Material matMurHangar, matTole, matPorte, matEnseigne, matBois, matFutBleu, matFutRouge;
+    Material matChaux, matEncadrement, matEnseigneBoutique;   // Phase 5 : murs chaules, encadrements, enseignes
     Material matRapiecage, matLigne, matSable, matOrniere, matGalet, matGravier, matColline, matPierreRouge, matSoubassement;
     Material matFenetreAllumee, matAuvent, matEnseigneVerte, matBleuTunisie, matEssence, matVertPorte, matNeonVert, matPeau;
     Material matLaine, matChameau, matRouille, matBleuPanneau, matRocher, matFleurRose;
@@ -164,6 +195,9 @@ public class GenerateurRoutes : MonoBehaviour
         CreerMateriaux();
         PreparerFormes();
         occupe.Clear();
+        policeGaree.Clear();
+        pointsPistes.Clear();
+        versionNiveau = VERSION_NIVEAU;
 
         Transform racine = new GameObject("Routes").transform;
         racine.SetParent(transform, false);
@@ -180,6 +214,7 @@ public class GenerateurRoutes : MonoBehaviour
         }
 
         List<float> zBarrages = new List<float>();
+        zBarragesNiveau = zBarrages;
         List<string> nomsBarrages = new List<string>();
         Vector2 courFinale = Vector2.zero;
         for (int ei = 0; ei < etapesTrajet.Count; ei++)
@@ -260,15 +295,35 @@ public class GenerateurRoutes : MonoBehaviour
 
         // 6. La vie au bord des routes : villages, cafes, kiosques d'essence, moutons, dunes...
         List<Vector2> cours = new List<Vector2> { new Vector2(Z_ARRIERE, Z_DEBUT), courFinale };
-        for (int i = 0; i < voies.Count; i++)
-            for (int e = 1; e <= etapesTrajet.Count; e++)
-                CreerVillage(racine, voies[i], chemins[i], traces[i], e, chemins);
+        if (avecVillages)
+            for (int i = 0; i < voies.Count; i++)
+                for (int e = 1; e <= etapesTrajet.Count; e++)
+                    CreerVillage(racine, voies[i], chemins[i], traces[i], e, chemins);
+        // Version 3 : des raccourcis (pistes secondaires), des panneaux droles et le portique d'arrivee
+        try
+        {
+            if (avecRoutesDeFuite)
+                foreach (Vector4 pg in policeGaree)
+                    PassageForet(racine, chemins, (int)pg.z, pg.x, -(int)pg.y, cours);
+            // (les petites pistes a cote de la route sont enlevees : on fuit la police par la FORET)
+            if (avecPanneauxDroles)
+                for (int i = 0; i < voies.Count; i++)
+                    PanneauxDroles(racine, voies[i], chemins[i], i, cours, chemins);
+            for (int i = 0; i < voies.Count; i++) PortiqueArrivee(racine, voies[i], chemins[i], courFinale.x);
+        }
+        catch (System.Exception ex) { Debug.LogException(ex); }
+        try { if (avecSaterEntreRoutes) Sater(racine, chemins, Z_DEBUT + 18f, courFinale.x - 12f); }
+        catch (System.Exception ex) { Debug.LogException(ex); }
         for (int i = 0; i < voies.Count; i++)
             DecorBordDeRoute(racine, voies[i], chemins[i], traces[i], chemins, cours);
         DecorDesert(racine, chemins, xmin, xmax, zFin, cours);
 
         // 7. Arbres au bord des routes (pas dans les cours, pas dans les villages)
         AjouterArbres(racine, chemins, zFin, cours);
+
+        // 7b. L'ARRIVEE A SFAX : remparts de la medina, maisons blanches, palmiers, cafe, port au lever du soleil
+        try { ArriveeSfax(racine, xmin, xmax, courFinale.x, courFinale.y); }
+        catch (System.Exception ex) { Debug.LogException(ex); }
 
         // 8. Placer la voiture du joueur au depart (route du milieu)
         PreparerJoueur(new Vector3(voies[voies.Count / 2].x, Y0 + 1f, Z_DEBUT - 20f));
@@ -277,6 +332,21 @@ public class GenerateurRoutes : MonoBehaviour
         if (!Application.isPlaying)
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
 #endif
+    }
+
+    // Le niveau a ete genere avec une ancienne version du code (pas de panneaux, pas de routes de fuite) :
+    // on le regenere tout seul au debut du Play. (Pour aller plus vite : "Generer les routes" + Ctrl+S, une fois.)
+    void Awake()
+    {
+        if (!Application.isPlaying || !regenererSiAncien || versionNiveau >= VERSION_NIVEAU) return;
+        Transform ancien = transform.Find("Routes");
+        if (ancien == null) return;
+        Debug.Log("[Routes] Niveau d'une ancienne version : je le regenere (panneaux droles, routes de fuite...). "
+                + "Pour que ce soit instantane : GenerateurRoutes > 3 points > Generer les routes, puis Ctrl+S.");
+        ancien.name = "Routes (ancienne version)";
+        ancien.gameObject.SetActive(false);
+        Destroy(ancien.gameObject);
+        try { Generer(); } catch (System.Exception e) { Debug.LogException(e); }
     }
 
     [ContextMenu("Effacer les routes")]
@@ -403,7 +473,7 @@ public class GenerateurRoutes : MonoBehaviour
         chemin.Calculer();
 
         int N = tr.points.Count;
-        Material matVoie = Mat(v.couleur);
+        Material matVoie = MatVoie(v);
 
         // Points libres : pas dans une cour ni un barrage, pas juste apres (40 m) ni juste avant (15 m)
         int apresZone = Mathf.RoundToInt(distanceSansPolice * 0.4f / PAS);
@@ -472,7 +542,7 @@ public class GenerateurRoutes : MonoBehaviour
                 Bloc(route, nomBloc + i + "b", centre + avant * dec, new Vector3(v.largeur, EPAISSEUR, morceau), m, rot);
                 // Bord du nid-de-poule plus sombre
                 Deco(route, PrimitiveType.Cube, "Bord trou", milieu + rot * Vector3.up * 0.005f,
-                     new Vector3(v.largeur * 0.55f, 0.01f, trou + 0.5f), matRapiecage, rot);
+                     new Vector3(v.largeur * 0.55f, 0.01f, trou + 0.5f), v.style == StyleRoute.Goudron ? matRapiecage : matOrniere, rot);   // (Phase 5) pas de goudron noir sur une piste
             }
             else
             {
@@ -553,6 +623,8 @@ public class GenerateurRoutes : MonoBehaviour
         // Police garee au bord de la route (une fois a droite, une fois a gauche)
         float bord = Mathf.Max(0f, v.largeur / 2f - 1.2f);
         for (int k = 0; k < polices.Count; k++)
+            policeGaree.Add(new Vector4(chemin.distances[polices[k]], k % 2 == 0 ? 1f : -1f, voies.IndexOf(v), 0f));
+        for (int k = 0; k < polices.Count; k++)
             CreerVoiturePolice(route, chemin, chemin.distances[polices[k]], k % 2 == 0 ? bord : -bord, v.pointsParPolice,
                                niveaux[k], false);
 
@@ -588,7 +660,8 @@ public class GenerateurRoutes : MonoBehaviour
 
         // Rangee de depots (hangars) le long du fond, portes tournees vers la cour
         float profondeur = 12f, largeur = 11f;
-        int n = Mathf.Max(1, Mathf.FloorToInt((xmax - xmin - 4f) / 15f));
+        // A Sfax : plus de rangee de depots (voir ArriveeSfax : remparts, medina, cafe, port, UN petit garage)
+        int n = depart ? Mathf.Max(1, Mathf.FloorToInt((xmax - xmin - 4f) / 15f)) : 0;
         float pas = (xmax - xmin) / n;
         float zHangar = depart ? z0 + 1.5f + profondeur / 2f : z1 - 1.5f - profondeur / 2f;
         float sens = depart ? 1f : -1f;   // la porte regarde vers +z (depart) ou -z (arrivee)
@@ -617,7 +690,6 @@ public class GenerateurRoutes : MonoBehaviour
             foreach (Voie v in voies)
                 GroupeThe(cour, new Vector3(v.x + 9f, Y0, Z_DEBUT - 26f));
         }
-        else GroupeThe(cour, new Vector3(cx + 6f, Y0, zHangar + sens * 14f));
 
         // Zone de la cour (invisible) : arrivee = livraison
         GameObject zone = Bloc(cour, "Zone", new Vector3(cx, Y0 + 2f, zc), new Vector3(xmax - xmin, 4f, z1 - z0), matDepart);
@@ -631,6 +703,173 @@ public class GenerateurRoutes : MonoBehaviour
         zd.zSortie = z1;
         zd.depart = new Vector3(voies[voies.Count / 2].x, Y0 + 1f, Z_DEBUT - 20f);
         zd.chargement = zd.depart;
+    }
+
+    // ------------------------------------------------------------------ ARRIVEE A SFAX
+    // Tu entres sur une grande place pavee devant les remparts de la medina (Bab Diwan).
+    // A gauche : des maisons blanches aux portes bleues. Au milieu : des palmiers.
+    // A droite : le cafe, puis le port et la mer avec le soleil qui se leve.
+    // Le client t'attend devant UN petit garage discret pres des remparts.
+    public static Vector3 GarageSfax;   // lu par la cinematique de fin (le client qui paie)
+
+    void ArriveeSfax(Transform racine, float xmin, float xmax, float z0, float z1)
+    {
+        Transform t = new GameObject("Arrivee Sfax (medina, cafe, port)").transform;
+        t.SetParent(racine, false);
+        float cx = (xmin + xmax) / 2f;
+        Material pierre = Mat(new Color(0.80f, 0.68f, 0.48f));
+        Material pierreOmbre = Mat(new Color(0.66f, 0.54f, 0.37f));
+        Material chaux = Mat(new Color(0.95f, 0.94f, 0.90f));
+        Material chaux2 = Mat(new Color(0.90f, 0.88f, 0.82f));
+        Material pave = Mat(new Color(0.72f, 0.66f, 0.56f));
+        Material noirPorte = Mat(new Color(0.05f, 0.04f, 0.04f));
+        Material vertMinaret = Mat(new Color(0.15f, 0.45f, 0.30f));
+        Material soleil = Mat(new Color(1f, 0.62f, 0.25f));
+        if (soleil.HasProperty("_EmissionColor"))
+        {
+            soleil.EnableKeyword("_EMISSION");
+            soleil.SetColor("_EmissionColor", new Color(3.5f, 1.6f, 0.45f));
+        }
+
+        // la place pavee (par-dessus le beton)
+        Deco(t, PrimitiveType.Cube, "Place pavee", new Vector3(cx, Y0 + 0.015f, (z0 + z1) / 2f), new Vector3(xmax - xmin - 1f, 0.02f, z1 - z0 - 1f), pave, Quaternion.identity);
+        for (float x = xmin + 6f; x < xmax - 4f; x += 6f)
+            Deco(t, PrimitiveType.Cube, "Joint", new Vector3(x, Y0 + 0.03f, (z0 + z1) / 2f), new Vector3(0.12f, 0.01f, z1 - z0 - 2f), pierreOmbre, Quaternion.identity);
+
+        // LES REMPARTS (au fond de la place)
+        float zr = z1 + 2.5f, hR = 8f;
+        float xa = xmin - 25f, xb = xmax - 6f;
+        Bloc(t, "Rempart", new Vector3((xa + xb) / 2f, hR / 2f, zr), new Vector3(xb - xa, hR, 3f), pierre);
+        Deco(t, PrimitiveType.Cube, "Rempart bas", new Vector3((xa + xb) / 2f, 0.6f, zr - 1.55f), new Vector3(xb - xa, 1.2f, 0.25f), pierreOmbre, Quaternion.identity);
+        for (float x = xa + 1f; x < xb; x += 2.4f)
+            Deco(t, PrimitiveType.Cube, "Creneau", new Vector3(x, hR + 0.6f, zr - 1.2f), new Vector3(1.2f, 1.2f, 0.6f), pierre, Quaternion.identity);
+        for (float x = xa + 8f; x < xb - 4f; x += 28f)
+        {
+            if (Mathf.Abs(x - cx) < 14f) continue;
+            Tour(t, new Vector3(x, 0f, zr), 5f, hR + 3f, pierre, pierreOmbre);
+        }
+        // BAB DIWAN : la grande porte de la medina
+        for (int c = -1; c <= 1; c += 2) Tour(t, new Vector3(cx + c * 7.5f, 0f, zr), 6.5f, hR + 5f, pierre, pierreOmbre);
+        Deco(t, PrimitiveType.Cube, "Porte (passage)", new Vector3(cx, 2.8f, zr - 1.45f), new Vector3(6f, 5.6f, 0.2f), noirPorte, Quaternion.identity);
+        Deco(t, PrimitiveType.Cylinder, "Arc de la porte", new Vector3(cx, 5.6f, zr - 1.4f), new Vector3(6f, 0.1f, 6f), noirPorte, Quaternion.Euler(90f, 0f, 0f));
+        Deco(t, PrimitiveType.Cube, "Encadrement", new Vector3(cx, 4.6f, zr - 1.6f), new Vector3(8.4f, 9.2f, 0.12f), pierreOmbre, Quaternion.identity);
+        Deco(t, PrimitiveType.Cube, "Plaque", new Vector3(cx, hR + 2.2f, zr - 1.75f), new Vector3(9f, 1.6f, 0.12f), matBleuTunisie, Quaternion.identity);
+        TexteL(t, "BAB DIWAN  -  SFAX", new Vector3(cx, hR + 2.45f, zr - 1.85f), 0f, 0.075f);
+        TexteL(t, "La medina de Sfax", new Vector3(cx, hR + 1.75f, zr - 1.85f), 0f, 0.035f);
+        Drapeau(t, new Vector3(cx, hR + 5f, zr));
+
+        // la medina derriere les remparts : maisons blanches, coupoles, minaret
+        for (int k = 0; k < 26; k++)
+        {
+            float x = Mathf.Lerp(xa + 6f, xb - 4f, Random.value);
+            float z = zr + 6f + Random.Range(0f, 35f);
+            float h = Random.Range(7f, 13f);
+            Vector3 tt = new Vector3(Random.Range(6f, 12f), h, Random.Range(6f, 10f));
+            Deco(t, PrimitiveType.Cube, "Maison medina", new Vector3(x, h / 2f, z), tt, Random.value < 0.6f ? chaux : chaux2, Quaternion.identity);
+            if (Random.value < 0.3f)
+                Deco(t, PrimitiveType.Sphere, "Coupole", new Vector3(x, h, z), new Vector3(4f, 3.2f, 4f), chaux, Quaternion.identity);
+        }
+        Vector3 pm = new Vector3(cx - 22f, 0f, zr + 16f);
+        Deco(t, PrimitiveType.Cube, "Minaret", pm + Vector3.up * 11f, new Vector3(3.4f, 22f, 3.4f), pierre, Quaternion.identity);
+        Deco(t, PrimitiveType.Cube, "Minaret haut", pm + Vector3.up * 23.5f, new Vector3(2.2f, 3f, 2.2f), pierre, Quaternion.identity);
+        Deco(t, PrimitiveType.Cube, "Bande verte", pm + Vector3.up * 21.6f, new Vector3(3.6f, 0.5f, 3.6f), vertMinaret, Quaternion.identity);
+        Deco(t, PrimitiveType.Sphere, "Boule minaret", pm + Vector3.up * 25.6f, Vector3.one * 1.4f, vertMinaret, Quaternion.identity);
+
+        // A GAUCHE : des maisons blanches aux portes et fenetres bleues
+        for (float z = z0 + 6f; z < z1 - 6f; z += 11f)
+        {
+            float h = Random.Range(5f, 7.5f);
+            Transform m = new GameObject("Maison blanche").transform;
+            m.SetParent(t, false);
+            m.SetPositionAndRotation(new Vector3(xmin - 5f, Y0, z), Quaternion.Euler(0f, 90f, 0f));
+            BlocL(m, "Murs", new Vector3(0f, h / 2f, 0f), new Vector3(9.5f, h, 8f), chaux, Vector3.zero, true);
+            BlocL(m, "Acrotere", new Vector3(0f, h + 0.3f, 3.9f), new Vector3(9.7f, 0.6f, 0.25f), chaux, Vector3.zero, false);
+            BlocL(m, "Porte bleue", new Vector3(Random.Range(-2f, 2f), 1.2f, 4.05f), new Vector3(1.4f, 2.4f, 0.1f), matBleuTunisie, Vector3.zero, false);
+            for (int c = -1; c <= 1; c += 2)
+            {
+                BlocL(m, "Fenetre bleue", new Vector3(c * 3.2f, h * 0.62f, 4.05f), new Vector3(1.1f, 1.3f, 0.1f), matBleuTunisie, Vector3.zero, false);
+                BlocL(m, "Moucharabieh", new Vector3(c * 3.2f, h * 0.62f, 4.12f), new Vector3(1.2f, 0.1f, 0.12f), chaux2, Vector3.zero, false);
+            }
+            if (Random.value < 0.5f)
+                BlocL(m, "Bougainvillier", new Vector3(Random.Range(-3.5f, 3.5f), h * 0.8f, 4.2f), new Vector3(2.4f, 1.8f, 0.5f), matFleurRose, Vector3.zero, false, PrimitiveType.Sphere);
+        }
+
+        // AU MILIEU : deux rangees de palmiers (entre les routes, pour ne pas gener l'arrivee)
+        for (float z = z0 + 8f; z < z1 - 4f; z += 10f)
+            for (int c = -1; c <= 1; c += 2)
+            {
+                Palmier(t, new Vector3(cx + c * 35f, Y0, z));
+                Deco(t, PrimitiveType.Cylinder, "Bac palmier", new Vector3(cx + c * 35f, Y0 + 0.25f, z), new Vector3(2.2f, 0.25f, 2.2f), chaux, Quaternion.identity);
+            }
+
+        // LE PETIT GARAGE DISCRET (le seul "depot" de Sfax) : le client t'y attend
+        Vector3 pg = new Vector3(cx - 22f, Y0, z1 - 6f);
+        Hangar(t, pg, 180f, 9f, 8f, "GARAGE 3AM SALAH", chaux2, matBleuTunisie);
+        GarageSfax = pg + new Vector3(0f, 0f, -7f);
+        Palette(t, pg + new Vector3(4f, 0f, -6f));
+
+        // A DROITE : le cafe avec sa terrasse
+        Vector3 pc = new Vector3(xmax - 14f, Y0, (z0 + z1) / 2f + 4f);
+        Transform cafe = new GameObject("Cafe El Medina").transform;
+        cafe.SetParent(t, false);
+        cafe.SetPositionAndRotation(pc, Quaternion.Euler(0f, -90f, 0f));
+        BlocL(cafe, "Murs", new Vector3(0f, 2.6f, 0f), new Vector3(12f, 5.2f, 7f), chaux, Vector3.zero, true);
+        BlocL(cafe, "Auvent", new Vector3(0f, 3.4f, 4.6f), new Vector3(12f, 0.12f, 2.6f), matAuvent, new Vector3(-12f, 0f, 0f), false);
+        BlocL(cafe, "Enseigne", new Vector3(0f, 4.6f, 3.6f), new Vector3(8f, 0.9f, 0.12f), matBleuTunisie, Vector3.zero, false);
+        TexteL(cafe, "CAFE EL MEDINA", new Vector3(0f, 4.6f, 3.68f), 180f, 0.065f);
+        BlocL(cafe, "Porte", new Vector3(0f, 1.2f, 3.55f), new Vector3(2f, 2.4f, 0.1f), matBleuTunisie, Vector3.zero, false);
+        for (int k = 0; k < 4; k++)
+        {
+            Vector3 pt = new Vector3(-4.5f + k * 3f, 0f, 7.5f);
+            BlocL(cafe, "Table", pt + Vector3.up * 0.75f, new Vector3(0.9f, 0.04f, 0.9f), chaux2, Vector3.zero, false, PrimitiveType.Cylinder);
+            BlocL(cafe, "Pied table", pt + Vector3.up * 0.37f, new Vector3(0.08f, 0.37f, 0.08f), matNoir, Vector3.zero, false, PrimitiveType.Cylinder);
+            for (int c = -1; c <= 1; c += 2)
+                BlocL(cafe, "Chaise", pt + new Vector3(c * 0.8f, 0.45f, 0f), new Vector3(0.45f, 0.06f, 0.45f), matBois, Vector3.zero, false);
+        }
+        GroupeThe(t, pc + new Vector3(-9f, 0f, 2f));
+
+        // LE PORT : quai, mer, barques de pecheurs, grues, et le soleil qui se leve sur la mer
+        float xq = xmax + 1f;
+        Deco(t, PrimitiveType.Cube, "Quai", new Vector3(xq + 6f, Y0 * 0.5f + 0.05f, z1 + 60f), new Vector3(12f, Y0 + 0.1f, (z1 + 200f) - (z0 - 10f)), pierreOmbre, Quaternion.identity);
+        Deco(t, PrimitiveType.Cube, "Mer", new Vector3(xq + 12f + 400f, SOL + 0.06f, z1 + 150f), new Vector3(800f, 0.02f, 900f), matEau, Quaternion.identity);
+        for (int k = 0; k < 7; k++)
+        {
+            Vector3 pb = new Vector3(xq + 18f + Random.Range(0f, 40f), SOL + 0.3f, z0 + Random.Range(0f, 90f));
+            Quaternion rb = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            Material coque = k % 2 == 0 ? matBleuTunisie : chaux;
+            Deco(t, PrimitiveType.Cube, "Barque", pb, new Vector3(1.8f, 0.6f, 5.5f), coque, rb);
+            Deco(t, PrimitiveType.Cube, "Bord barque", pb + Vector3.up * 0.32f, new Vector3(1.9f, 0.08f, 5.6f), matFutRouge, rb);
+            if (k % 3 == 0) Deco(t, PrimitiveType.Cylinder, "Mat", pb + Vector3.up * 2.5f, new Vector3(0.1f, 2.2f, 0.1f), matBois, rb);
+        }
+        Material jaune = Mat(new Color(0.95f, 0.70f, 0.12f));
+        for (int k = 0; k < 2; k++)
+        {
+            Vector3 pgr = new Vector3(xq + 8f, 0f, z1 + 40f + k * 30f);
+            Deco(t, PrimitiveType.Cube, "Grue", pgr + Vector3.up * 9f, new Vector3(1f, 18f, 1f), jaune, Quaternion.identity);
+            Deco(t, PrimitiveType.Cube, "Fleche grue", pgr + new Vector3(7f, 17.5f, 0f), new Vector3(16f, 0.8f, 0.8f), jaune, Quaternion.identity);
+        }
+        Deco(t, PrimitiveType.Sphere, "Soleil levant", new Vector3(xq + 520f, 22f, z1 + 160f), Vector3.one * 55f, soleil, Quaternion.identity);
+        TexteL(t, "PORT DE SFAX", new Vector3(xq + 2f, Y0 + 2.6f, z0 + 4f), 90f, 0.05f);
+        Deco(t, PrimitiveType.Cube, "Poteau port", new Vector3(xq + 2f, Y0 + 1.2f, z0 + 4f), new Vector3(0.15f, 2.4f, 0.15f), matNoir, Quaternion.identity);
+    }
+
+    void Tour(Transform t, Vector3 sol, float c, float h, Material m, Material ombre)
+    {
+        Bloc(t, "Tour", sol + Vector3.up * h / 2f, new Vector3(c, h, c), m);
+        for (int k = -1; k <= 1; k++)
+            for (int s2 = -1; s2 <= 1; s2 += 2)
+            {
+                Deco(t, PrimitiveType.Cube, "Creneau tour", sol + new Vector3(k * c * 0.38f, h + 0.55f, s2 * c * 0.45f), new Vector3(c * 0.22f, 1.1f, c * 0.12f), m, Quaternion.identity);
+                Deco(t, PrimitiveType.Cube, "Creneau tour", sol + new Vector3(s2 * c * 0.45f, h + 0.55f, k * c * 0.38f), new Vector3(c * 0.12f, 1.1f, c * 0.22f), m, Quaternion.identity);
+            }
+        Deco(t, PrimitiveType.Cube, "Meurtriere", sol + new Vector3(0f, h * 0.65f, -c / 2f - 0.02f), new Vector3(0.3f, 1.4f, 0.05f), ombre, Quaternion.identity);
+    }
+
+    void Drapeau(Transform t, Vector3 pied)
+    {
+        Deco(t, PrimitiveType.Cylinder, "Mat drapeau", pied + Vector3.up * 2.5f, new Vector3(0.12f, 2.5f, 0.12f), matBlanc, Quaternion.identity);
+        Deco(t, PrimitiveType.Cube, "Drapeau", pied + new Vector3(1.1f, 4.3f, 0f), new Vector3(2.2f, 1.4f, 0.04f), matFutRouge, Quaternion.identity);
+        Deco(t, PrimitiveType.Sphere, "Cercle drapeau", pied + new Vector3(1.1f, 4.3f, -0.03f), new Vector3(0.75f, 0.75f, 0.02f), matBlanc, Quaternion.identity);
     }
 
     void GroupeThe(Transform parent, Vector3 p)
@@ -749,8 +988,13 @@ public class GenerateurRoutes : MonoBehaviour
             foreach (Voie autre in voies) if (autre != v && Mathf.Sign(autre.x - v.x) == cote) voisine = true;
             float longueurTalus = voisine ? 30f : 70f;
             float x0 = xr + cote * (v.largeur / 2f + 2.2f + longueurTalus / 2f);
-            Bloc(b, "Talus de sable", new Vector3(x0, SOL + 1.1f, z + 10f), new Vector3(longueurTalus, 2.2f, 3.5f), matSable);
-            Deco(b, PrimitiveType.Cube, "Talus haut", new Vector3(x0, SOL + 2.3f, z + 10f), new Vector3(longueurTalus, 0.5f, 2f), matSable, Quaternion.identity);
+            GameObject talus = Bloc(b, "Talus de sable", new Vector3(x0, SOL + 1.1f, z + 10f), new Vector3(longueurTalus, 2.2f, 3.5f), matSable);
+            talus.GetComponent<Renderer>().enabled = false;   // collision gardee, forme arrondie visible a la place
+            for (float d0 = -longueurTalus / 2f; d0 < longueurTalus / 2f - 0.1f; d0 += 14f)
+            {
+                float lg = Mathf.Min(14f, longueurTalus / 2f - d0);
+                TalusVisible(b, new Vector3(x0 + d0 + lg / 2f, SOL, z + 10f), Quaternion.Euler(0f, 90f, 0f), lg + 4f, Mathf.RoundToInt(d0));
+            }
             for (float d = 0f; d < longueurTalus; d += 9f)   // fils barbeles
                 Deco(b, PrimitiveType.Cylinder, "Piquet", new Vector3(x0 - cote * longueurTalus / 2f + cote * d, SOL + 3f, z + 10f),
                      new Vector3(0.08f, 0.6f, 0.08f), matNoir, Quaternion.identity);
@@ -872,6 +1116,10 @@ public class GenerateurRoutes : MonoBehaviour
 
     // Endroits deja pris (x, rayon, z) : maisons, kiosques, barrages... pour ne rien poser dessus
     readonly List<Vector3> occupe = new List<Vector3>();
+    // la police garee : x = position le long de la route, y = cote (+1 droite / -1 gauche), z = numero de la route
+    readonly List<Vector4> policeGaree = new List<Vector4>();
+    readonly List<Vector3> pointsPistes = new List<Vector3>();
+    List<float> zBarragesNiveau = new List<float>();   // les pistes (le sater ne les coupe pas)
 
     bool Libre(Vector3 p, float r)
     {
@@ -917,6 +1165,341 @@ public class GenerateurRoutes : MonoBehaviour
                          new Vector3(Random.Range(1f, 2.5f), 0.02f, Random.Range(1f, 2.5f)), matGravier, rot);
                 break;
         }
+    }
+
+    // ------------------------------------------------------------------ Version 3 : raccourcis et panneaux droles
+
+    // Un RACCOURCI : une piste de sable qui quitte la route, fait un detour dans le desert et la rejoint plus loin.
+    // Le joueur choisit : la route (sure) ou la piste (bosses, mais pas de police garee).
+    void Raccourci(Transform racine, Voie v, CheminRoute c, Trace tr, int etape, int indexVoie, List<CheminRoute> chemins)
+    {
+        float centre = MilieuPlat(c, tr, etape, out float longueur);
+        if (centre < 0f || longueur < 70f) return;
+        float demi = Mathf.Min(70f, longueur / 2f - 4f);
+        // cote : vers l'exterieur pour les routes du bord, alterne pour celle du milieu
+        int cote = indexVoie == 0 ? -1 : (indexVoie == voies.Count - 1 ? 1 : (etape % 2 == 0 ? 1 : -1));
+        float ecart = 17f, larg = 4.2f;
+        Transform t = new GameObject("Raccourci " + v.nom + " " + etape).transform;
+        t.SetParent(racine, false);
+        Vector3 avant = Vector3.zero;
+        bool premier = true;
+        for (float d = -demi; d <= demi + 0.01f; d += PAS * 1.2f)
+        {
+            float k = (d + demi) / (2f * demi);
+            float lat = cote * ecart * Mathf.Pow(Mathf.Sin(k * Mathf.PI), 0.6f);
+            Vector3 p = ACote(c, centre + d, lat, out _, out _);
+            p.y = Y0;
+            if (!premier)
+            {
+                Vector3 dir = p - avant;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    Quaternion rot = Quaternion.LookRotation(dir);
+                    Vector3 m = (p + avant) / 2f + Vector3.down * (EPAISSEUR / 2f);
+                    Bloc(t, "Piste raccourci", m, new Vector3(larg, EPAISSEUR, dir.magnitude + 0.4f), matSable, rot);
+                    // bas-cotes en pente douce (on monte et on descend facilement)
+                    for (int o = -1; o <= 1; o += 2)
+                        Bloc(t, "Bord piste", (p + avant) / 2f + rot * new Vector3(o * (larg / 2f + 0.85f), -0.2f, 0f),
+                             new Vector3(1.9f, 0.16f, dir.magnitude + 0.4f), matSable, rot * Quaternion.Euler(0f, 0f, -o * 9f));
+                }
+            }
+            if (Mathf.Abs(lat) > 3f) { Occuper(new Vector3(p.x, 0f, p.z), 4f); pointsPistes.Add(p); }
+            avant = p;
+            premier = false;
+        }
+        // le panneau a l'entree du raccourci
+        Vector3 tan, droite;
+        Vector3 pp = ACote(c, centre - demi - 6f, cote * (v.largeur / 2f + 2.5f), out tan, out droite);
+        Panneau(t, pp, tan, "RACCOURCI ? 7OT ROU7EK...|Raccourci ? A tes risques...", new Color(0.85f, 0.45f, 0.05f));
+    }
+
+    // LE SATER : un long talus de sable entre les routes (et sur les bords).
+    // Chaque route est un couloir : pour eviter la police, on prend LES PISTES de sa route, pas la route d'a cote.
+    void Sater(Transform racine, List<CheminRoute> chemins, float z0, float z1)
+    {
+        if (chemins.Count == 0 || z1 <= z0) return;
+        Transform t = new GameObject("Sater entre les routes").transform;
+        t.SetParent(racine, false);
+        List<int> ordre = new List<int>();
+        for (int i = 0; i < chemins.Count; i++) ordre.Add(i);
+        ordre.Sort((a, b) => voies[a].x.CompareTo(voies[b].x));
+        // les lignes du sater : entre 2 routes voisines, et 45 m a l'exterieur des routes du bord
+        List<System.Func<float, float>> lignes = new List<System.Func<float, float>>();
+        int premiere = ordre[0], derniere = ordre[ordre.Count - 1];
+        lignes.Add(z => XA(chemins[premiere], z) - 45f);
+        lignes.Add(z => XA(chemins[derniere], z) + 45f);
+        for (int k = 0; k + 1 < ordre.Count; k++)
+        {
+            int a = ordre[k], b = ordre[k + 1];
+            lignes.Add(z => (XA(chemins[a], z) + XA(chemins[b], z)) / 2f);
+        }
+        Material sable = matSable;   // Phase 5 : meme sable texture que le desert
+        const float PAS_SATER = 14f;
+        int n = 0;
+        foreach (System.Func<float, float> ligne in lignes)
+        {
+            for (float z = z0; z < z1; z += PAS_SATER)
+            {
+                float za = z, zb = Mathf.Min(z1, z + PAS_SATER);
+                Vector3 a = new Vector3(ligne(za), SOL, za), b = new Vector3(ligne(zb), SOL, zb);
+                Vector3 m = (a + b) / 2f;
+                bool surPiste = false;
+                foreach (Vector3 pp in pointsPistes) if ((new Vector2(pp.x - m.x, pp.z - m.z)).sqrMagnitude < 81f) { surPiste = true; break; }
+                if (surPiste) continue;
+                Vector3 dir = b - a;
+                Quaternion rot = Quaternion.LookRotation(dir);
+                // Le bloc garde la collision (on ne passe pas d'une route a l'autre) mais il est invisible ;
+                // on voit a la place un talus de sable arrondi, a la crete irreguliere.
+                GameObject bloc = Bloc(t, "Sater", m + Vector3.up * 1.1f, new Vector3(4.5f, 2.2f, dir.magnitude + 1f), sable, rot);
+                bloc.GetComponent<Renderer>().enabled = false;
+                TalusVisible(t, m, rot, dir.magnitude + 4f, n);
+                if (n++ % 2 == 0)
+                    Deco(t, PrimitiveType.Cylinder, "Piquet", m + Vector3.up * 3f, new Vector3(0.08f, 0.6f, 0.08f), matNoir, Quaternion.identity);
+            }
+        }
+    }
+
+    // x de la route a la hauteur z
+    static float XA(CheminRoute c, float z)
+    {
+        List<Vector3> p = c.points;
+        if (p.Count == 0) return 0f;
+        if (z <= p[0].z) return p[0].x;
+        for (int i = 0; i + 1 < p.Count; i++)
+            if (p[i + 1].z >= z && p[i].z <= z)
+            {
+                float k = Mathf.Approximately(p[i + 1].z, p[i].z) ? 0f : (z - p[i].z) / (p[i + 1].z - p[i].z);
+                return Mathf.Lerp(p[i].x, p[i + 1].x, k);
+            }
+        return p[p.Count - 1].x;
+    }
+
+    // PASSAGE PAR LA FORET : tu vois la police garee de loin ? Un chemin de sable quitte ta route AVANT elle,
+    // traverse une petite foret (palmiers, oliviers) et ressort sur la ROUTE D'A COTE. Tu continues par la.
+    void PassageForet(Transform racine, List<CheminRoute> chemins, int i, float sPolice, int cote, List<Vector2> cours)
+    {
+        // la route voisine (vers le cote libre)
+        List<int> ordre = new List<int>();
+        for (int k = 0; k < chemins.Count; k++) ordre.Add(k);
+        ordre.Sort((a, b) => voies[a].x.CompareTo(voies[b].x));
+        int pos = ordre.IndexOf(i);
+        int j = -1;
+        if (cote > 0 && pos + 1 < ordre.Count) j = ordre[pos + 1];
+        else if (cote < 0 && pos - 1 >= 0) j = ordre[pos - 1];
+        else if (pos + 1 < ordre.Count) j = ordre[pos + 1];
+        else if (pos - 1 >= 0) j = ordre[pos - 1];
+        if (j < 0) return;
+        CheminRoute ci = chemins[i], cj = chemins[j];
+        float s0 = sPolice - 125f;
+        if (s0 < 40f) return;
+        ci.Evaluer(s0, out Vector3 depart, out _);
+        float z0 = depart.z;
+        // on cherche une sortie a plat sur l'autre route, pas trop pres d'un barrage
+        float z1 = -1f;
+        foreach (float essai in new[] { 95f, 125f, 155f })
+        {
+            float zz = z0 + essai;
+            float sj = cj.Projeter(new Vector3(XA(cj, zz), 0f, zz), out _, out _);
+            cj.Evaluer(sj, out Vector3 arrivee, out _);
+            if (Mathf.Abs(arrivee.y - Y0) < 0.4f) { z1 = zz; break; }
+        }
+        if (z1 < 0f) return;
+        foreach (float zb in zBarragesNiveau) if (zb > z0 - 45f && zb < z1 + 45f) return;
+        if (DansDepot(z0, cours, 30f) || DansDepot(z1, cours, 30f)) return;
+        // le depart doit etre a plat aussi
+        if (Mathf.Abs(depart.y - Y0) > 0.4f) return;
+
+        Transform t = new GameObject("Passage foret " + voies[i].nom + " -> " + voies[j].nom).transform;
+        t.SetParent(racine, false);
+        float larg = 5f;
+        Vector3 prec = Vector3.zero;
+        bool premier = true;
+        List<Vector3> pts = new List<Vector3>();
+        for (float z = z0; z <= z1 + 0.01f; z += PAS * 1.2f)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, (z - z0) / (z1 - z0));
+            Vector3 p = new Vector3(Mathf.Lerp(XA(ci, z), XA(cj, z), k), Y0, z);
+            pts.Add(p);
+            if (!premier)
+            {
+                Vector3 dir = p - prec;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    Quaternion rot = Quaternion.LookRotation(dir);
+                    Bloc(t, "Chemin de foret", (p + prec) / 2f + Vector3.down * (EPAISSEUR / 2f), new Vector3(larg, EPAISSEUR, dir.magnitude + 0.6f), matSable, rot);
+                    for (int o = -1; o <= 1; o += 2)
+                        Bloc(t, "Bord chemin", (p + prec) / 2f + rot * new Vector3(o * (larg / 2f + 0.85f), -0.2f, 0f),
+                             new Vector3(1.9f, 0.16f, dir.magnitude + 0.4f), matSable, rot * Quaternion.Euler(0f, 0f, -o * 9f));
+                }
+            }
+            Occuper(new Vector3(p.x, 0f, p.z), 4.5f);
+            pointsPistes.Add(p);
+            prec = p;
+            premier = false;
+        }
+        // LA FORET : des palmiers et des oliviers serres des deux cotes du chemin
+        for (int n = 2; n < pts.Count - 2; n += 2)
+        {
+            Vector3 a = pts[n], b = pts[Mathf.Min(pts.Count - 1, n + 1)];
+            Vector3 dr = Vector3.Cross(Vector3.up, (b - a).normalized);
+            for (int o = -1; o <= 1; o += 2)
+                for (int rang = 0; rang < 2; rang++)
+                {
+                    Vector3 arbre = a + dr * o * (larg / 2f + 3f + rang * 4.5f + Random.Range(0f, 1.5f)) + (b - a).normalized * Random.Range(-1.5f, 1.5f);
+                    arbre.y = SOL;
+                    bool loin = true;
+                    foreach (CheminRoute c in chemins) { c.Projeter(arbre, out _, out float dd); if (dd < c.largeur / 2f + 2.5f) { loin = false; break; } }
+                    if (!loin) continue;
+                    float r = Random.value;
+                    if (r < 0.45f) Palmier(t, arbre);
+                    else if (r < 0.85f) Olivier(t, arbre);
+                    else Buisson(t, arbre);
+                    Occuper(arbre, 1.5f);
+                }
+        }
+        // les panneaux : avant l'entree (sur ta route) et a la sortie (sur l'autre route)
+        Vector3 tan;
+        Vector3 pp = ACote(ci, s0 - 30f, cote * (voies[i].largeur / 2f + 2.5f), out tan, out _);
+        string fleche = voies[j].x > voies[i].x ? "-->" : "<--";
+        Panneau(t, pp, tan, "POLICE 9DAMEK !\n" + fleche + " OD5OL LEL GHABA|Police devant ! Passe par la foret vers : " + voies[j].nom,
+                new Color(0.75f, 0.10f, 0.08f));
+        float sj1 = cj.Projeter(new Vector3(XA(cj, z1), 0f, z1), out _, out _);
+        Vector3 ps = ACote(cj, sj1 + 18f, (voies[i].x > voies[j].x ? 1 : -1) * (voies[j].largeur / 2f + 2.5f), out Vector3 tan2, out _);
+        Panneau(t, ps, tan2, "SALKT !\nMAR7BA FI " + voies[j].nom.ToUpper() + "|Tu t'en es sorti ! Continue sur cette route", new Color(0.05f, 0.42f, 0.22f));
+    }
+
+    // ROUTE DE FUITE (ancienne version, plus utilisee) : la police est garee au bord de la route. Tu la vois de loin ?
+    // Une piste de sable part AVANT elle, passe loin dans le desert (elle ne te voit pas) et revient APRES.
+    void RouteDeFuite(Transform racine, Voie v, CheminRoute c, float sPolice, int cote, List<Vector2> cours, List<CheminRoute> chemins)
+    {
+        float avant = 95f, apres = 55f, ecart = v.largeur / 2f + 20f, larg = 4.6f;
+        float d0 = sPolice - avant, d1 = sPolice + apres;
+        if (d0 < 30f || d1 > c.Longueur - 30f) return;
+        // la route doit etre a plat (pas de colline / pont) sur toute la longueur
+        for (float d = d0; d <= d1; d += 5f)
+        {
+            c.Evaluer(d, out Vector3 r, out _);
+            if (Mathf.Abs(r.y - Y0) > 0.5f) return;
+            Vector3 loin = ACote(c, d, cote * ecart, out _, out _);
+            if (DansDepot(loin.z, cours, 15f)) return;
+            foreach (CheminRoute autre in chemins)
+                if (autre != c && autre.Projeter(loin, out _, out float dist) >= 0f && dist < autre.largeur / 2f + 8f) return;
+        }
+        Transform t = new GameObject("Route de fuite " + v.nom + " " + Mathf.RoundToInt(sPolice)).transform;
+        t.SetParent(racine, false);
+        Vector3 prec = Vector3.zero;
+        bool premier = true;
+        float total = d1 - d0;
+        for (float d = d0; d <= d1 + 0.01f; d += PAS * 1.2f)
+        {
+            float k = (d - d0) / total;
+            // on s'ecarte vite (sortie franche), on longe, on revient
+            float f = k < 0.3f ? Mathf.SmoothStep(0f, 1f, k / 0.3f) : (k > 0.75f ? Mathf.SmoothStep(1f, 0f, (k - 0.75f) / 0.25f) : 1f);
+            Vector3 p = ACote(c, d, cote * ecart * f, out _, out _);
+            p.y = Y0;
+            if (!premier)
+            {
+                Vector3 dir = p - prec;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    Quaternion rot = Quaternion.LookRotation(dir);
+                    Vector3 m = (p + prec) / 2f + Vector3.down * (EPAISSEUR / 2f);
+                    Bloc(t, "Piste de fuite", m, new Vector3(larg, EPAISSEUR, dir.magnitude + 0.5f), matSable, rot);
+                    for (int o = -1; o <= 1; o += 2)
+                        Deco(t, PrimitiveType.Cube, "Orniere", (p + prec) / 2f + rot * new Vector3(o * 0.85f, 0.01f, 0f),
+                             new Vector3(0.38f, 0.02f, dir.magnitude), matOrniere, rot);
+                    for (int o = -1; o <= 1; o += 2)
+                        Bloc(t, "Bord piste", (p + prec) / 2f + rot * new Vector3(o * (larg / 2f + 0.85f), -0.2f, 0f),
+                             new Vector3(1.9f, 0.16f, dir.magnitude + 0.4f), matSable, rot * Quaternion.Euler(0f, 0f, -o * 9f));
+                }
+            }
+            if (Mathf.Abs(cote * ecart * f) > 3f) { Occuper(new Vector3(p.x, 0f, p.z), 4.5f); pointsPistes.Add(p); }
+            prec = p;
+            premier = false;
+        }
+        // des palmiers secs le long de la piste : la police ne te voit pas
+        Material palmes = Mat(new Color(0.50f, 0.42f, 0.22f));
+        for (float d = d0 + total * 0.35f; d < d0 + total * 0.75f; d += 9f)
+        {
+            Vector3 cache = ACote(c, d, cote * (ecart - 5f), out Vector3 tg, out _);
+            Deco(t, PrimitiveType.Cube, "Haie de palmes", cache + Vector3.up * 0.9f, new Vector3(1.2f, 1.8f, 6f), palmes, Quaternion.LookRotation(tg));
+        }
+        // LE PANNEAU, bien avant : on a le temps de choisir
+        Vector3 tan;
+        Vector3 pp = ACote(c, d0 - 25f, cote * (v.largeur / 2f + 2.5f), out tan, out _);
+        string fleche = cote > 0 ? "-->" : "<--";
+        Panneau(t, pp, tan, "POLICE 9DAMEK !\n" + fleche + " 7OWED MEL PISTE|Police devant ! Contourne par la piste " + (cote > 0 ? "a droite" : "a gauche"),
+                new Color(0.75f, 0.10f, 0.08f));
+    }
+
+    // Les panneaux droles en derja tout le long de la route (avec la traduction en petit)
+    void PanneauxDroles(Transform racine, Voie v, CheminRoute c, int indexVoie, List<Vector2> cours, List<CheminRoute> chemins)
+    {
+        if (panneauxDroles == null || panneauxDroles.Length == 0) return;
+        Transform t = new GameObject("Panneaux droles - " + v.nom).transform;
+        t.SetParent(racine, false);
+        int n = indexVoie * 4;   // chaque route commence a un endroit different de la liste
+        int cote = 1;
+        for (float s = 60f; s < c.Longueur - 60f; s += espacementPanneaux * Random.Range(0.8f, 1.2f))
+        {
+            c.Evaluer(s, out Vector3 route, out _);
+            if (route.y - SOL > 0.6f) continue;   // pas sur les collines
+            Vector3 p = ACote(c, s, cote * (v.largeur / 2f + 2.5f), out Vector3 tan, out _);
+            if (DansDepot(p.z, cours, 25f) || !Libre(p, 1.5f) || TropPresDUneRoute(p, chemins, 1f)) continue;
+            Occuper(p, 2f);
+            Panneau(t, p, tan, panneauxDroles[n % panneauxDroles.Length], new Color(0.05f, 0.42f, 0.22f));
+            n++;
+            cote = -cote;
+        }
+    }
+
+    // Un grand panneau vert (comme sur les routes tunisiennes) : "derja|francais"
+    void Panneau(Transform parent, Vector3 sol, Vector3 tan, string texte, Color fond)
+    {
+        string[] parts = texte.Split('|');
+        string gros = parts[0].Replace("\\n", "\n");
+        string petit = parts.Length > 1 ? parts[1] : "";
+        Transform t = new GameObject("Panneau drole").transform;
+        t.SetParent(parent, false);
+        t.SetPositionAndRotation(sol, Quaternion.LookRotation(tan));
+        float l = 4.6f, h = 2.1f, y = 3f;
+        for (int c = -1; c <= 1; c += 2)
+            BlocL(t, "Poteau", new Vector3(c * l * 0.38f, y / 2f, 0f), new Vector3(0.12f, y, 0.12f), matMuret, Vector3.zero, false);
+        BlocL(t, "Cadre", new Vector3(0f, y + h / 2f - 0.3f, 0.02f), new Vector3(l + 0.16f, h + 0.16f, 0.05f), matBlanc, Vector3.zero, false);
+        BlocL(t, "Plaque", new Vector3(0f, y + h / 2f - 0.3f, 0f), new Vector3(l, h, 0.06f), Mat(fond), Vector3.zero, false);
+        // (Phase 5) le texte reste dans la plaque : plus petit si la ligne est longue
+        TexteL(t, gros, new Vector3(0f, y + h * 0.62f - 0.3f, -0.05f), 0f, TailleTexte(gros, l - 0.4f, 0.05f));
+        if (petit != "")
+        {
+            TexteL(t, petit, new Vector3(0f, y + h * 0.16f - 0.3f, -0.05f), 0f, TailleTexte(petit, l - 0.4f, 0.022f));
+            Transform tm = t.Find("Texte " + petit);
+            if (tm != null) tm.GetComponent<TextMesh>().color = new Color(1f, 0.92f, 0.6f);
+        }
+    }
+
+    // Taille d'un TextMesh (police 80) pour que la plus longue ligne tienne dans "largeur" metres
+    static float TailleTexte(string texte, float largeur, float maxi)
+    {
+        int lg = 1;
+        foreach (string ligne in texte.Split('\n')) lg = Mathf.Max(lg, ligne.Length);
+        return Mathf.Min(maxi, largeur / (lg * 8f * 0.62f));
+    }
+
+    // Le portique a l'entree de Sfax : "MAR7BA BIK FI SFAX"
+    void PortiqueArrivee(Transform racine, Voie v, CheminRoute c, float zArrivee)
+    {
+        float s = c.Longueur;
+        for (int i = c.points.Count - 1; i > 0; i--) if (c.points[i].z < zArrivee - 12f) { s = c.distances[i]; break; }
+        Vector3 p = ACote(c, s, 0f, out Vector3 tan, out _);
+        Transform t = new GameObject("Portique " + depotArrivee).transform;
+        t.SetParent(racine, false);
+        t.SetPositionAndRotation(p, Quaternion.LookRotation(tan));
+        float l = v.largeur + 3f, h = 6f;
+        for (int k = -1; k <= 1; k += 2)
+            BlocL(t, "Pilier", new Vector3(k * l / 2f, h / 2f, 0f), new Vector3(0.7f, h, 0.7f), matBlanc, Vector3.zero, true);
+        BlocL(t, "Arche", new Vector3(0f, h + 0.6f, 0f), new Vector3(l + 1.4f, 1.6f, 0.4f), matBleuPanneau, Vector3.zero, false);
+        TexteL(t, "MAR7BA BIK FI " + depotArrivee.ToUpper() + " !", new Vector3(0f, h + 0.85f, -0.22f), 0f, 0.07f);
+        TexteL(t, "Bienvenue a " + depotArrivee + " (et bravo, la police n'a rien vu)", new Vector3(0f, h + 0.22f, -0.22f), 0f, 0.025f);
     }
 
     // Le milieu du plus long morceau plat d'une etape (pour y poser un village)
@@ -1081,7 +1664,8 @@ public class GenerateurRoutes : MonoBehaviour
         }
         else
         {
-            BlocL(h, "Porte", new Vector3(Random.Range(-larg / 4f, larg / 4f), 1.1f, zf), new Vector3(1.1f, 2.2f, 0.1f), matBleuTunisie, Vector3.zero, false);
+            float xPorte = Random.Range(-larg / 4f, larg / 4f);
+            BlocL(h, "Porte", new Vector3(xPorte, 1.1f, zf), new Vector3(1.1f, 2.2f, 0.1f), matBleuTunisie, Vector3.zero, false);
             for (int k = -1; k <= 1; k += 2)
             {
                 Material f = Random.value < 0.35f ? matFenetreAllumee : matBleuTunisie;
@@ -1090,6 +1674,60 @@ public class GenerateurRoutes : MonoBehaviour
                     BlocL(h, "Fenetre etage", new Vector3(k * larg * 0.3f, 4.7f, zf), new Vector3(0.9f, 1f, 0.08f),
                           Random.value < 0.3f ? matFenetreAllumee : matBleuTunisie, Vector3.zero, false);
             }
+            DetailsFacade(h, larg, prof, haut, zf, xPorte, etage, sol);
+        }
+    }
+
+    // Details de facade (Phase 5) : encadrements, grilles en fer forge, petit auvent au-dessus de la porte,
+    // bande peinte en bas du mur, parfois une boutique (hanout) avec rideau de fer et enseigne.
+    // Tirage a part (System.Random) : la place des routes, de la police et des missions ne change pas.
+    void DetailsFacade(Transform h, float larg, float prof, float haut, float zf, float xPorte, bool etage, Vector3 sol)
+    {
+        System.Random alea = new System.Random(Mathf.RoundToInt(sol.x * 31.7f) ^ (Mathf.RoundToInt(sol.z * 11.3f) << 6) ^ (graine * 7));
+        float Tirage() { return (float)alea.NextDouble(); }
+        bool boutique = Tirage() < 0.25f && larg >= 6.5f;
+        float xb = xPorte > 0f ? -larg / 4f - 0.3f : larg / 4f + 0.3f;
+
+        // Encadrement de la porte (pierre claire) et marche
+        BlocL(h, "Encadrement porte", new Vector3(xPorte, 1.2f, zf - 0.02f), new Vector3(1.45f, 2.5f, 0.12f), matEncadrement, Vector3.zero, false);
+        BlocL(h, "Marche", new Vector3(xPorte, 0.08f, zf + 0.25f), new Vector3(1.6f, 0.16f, 0.5f), matSoubassement, Vector3.zero, false);
+
+        // Petit auvent en tole ou en bois au-dessus de la porte
+        if (Tirage() < 0.5f)
+            BlocL(h, "Auvent porte", new Vector3(xPorte, 2.55f, zf + 0.35f), new Vector3(1.8f, 0.07f, 0.75f),
+                  Tirage() < 0.5f ? matTole : matBois, new Vector3(-12f, 0f, 0f), false);
+
+        // Grilles des fenetres (3 barreaux) et encadrements
+        for (int k = -1; k <= 1; k += 2)
+        {
+            float xf = k * larg * 0.33f;
+            if (boutique && Mathf.Sign(xf) == Mathf.Sign(xb)) continue;   // cette fenetre est derriere le rideau de la boutique
+            BlocL(h, "Encadrement fenetre", new Vector3(xf, 1.7f, zf - 0.02f), new Vector3(1.15f, 1.25f, 0.1f), matEncadrement, Vector3.zero, false);
+            for (int g = -1; g <= 1; g++)
+                BlocL(h, "Grille", new Vector3(xf + g * 0.27f, 1.7f, zf + 0.07f), new Vector3(0.04f, 1.0f, 0.04f), matNoir, Vector3.zero, false);
+        }
+
+        // Bande peinte en bas du mur (bleu ou ocre), sur une maison sur trois
+        float t = Tirage();
+        if (t < 0.33f)
+            BlocL(h, "Bande peinte", new Vector3(0f, 0.9f, zf - 0.03f), new Vector3(larg, 0.25f, 0.06f),
+                  t < 0.18f ? matBleuTunisie : matTerre, Vector3.zero, false);
+
+        // Une maison sur quatre a une boutique au rez-de-chaussee
+        if (boutique)
+        {
+            BlocL(h, "Rideau de fer", new Vector3(xb, 1.15f, zf + 0.02f), new Vector3(2.4f, 2.3f, 0.08f), matTole, Vector3.zero, false);
+            BlocL(h, "Coffre rideau", new Vector3(xb, 2.4f, zf + 0.08f), new Vector3(2.5f, 0.25f, 0.2f), matTole, Vector3.zero, false);
+            string[] noms = { "ALIMENTATION GENERALE", "HANOUT", "TABAC - JOURNAUX", "QUINCAILLERIE", "TAXIPHONE" };
+            string nom = noms[alea.Next(noms.Length)];
+            BlocL(h, "Enseigne boutique", new Vector3(xb, 2.85f, zf + 0.06f), new Vector3(2.8f, 0.55f, 0.08f),
+                  Tirage() < 0.5f ? matEnseigneBoutique : matBleuTunisie, Vector3.zero, false);
+            TexteL(h, nom, new Vector3(xb, 2.85f, zf + 0.12f), 180f, nom.Length > 12 ? 0.022f : 0.035f);
+            // Quelques caisses et bidons devant
+            for (int i = 0; i < 3; i++)
+                if (Tirage() < 0.6f)
+                    BlocL(h, "Caisse", new Vector3(xb - 0.9f + i * 0.9f, 0.22f, zf + 0.5f), new Vector3(0.55f, 0.44f, 0.4f),
+                          i == 1 ? matFutBleu : matBois, new Vector3(0f, Tirage() * 20f - 10f, 0f), false);
         }
     }
 
@@ -1130,13 +1768,13 @@ public class GenerateurRoutes : MonoBehaviour
         Transform m = new GameObject("Mosquee").transform;
         m.SetParent(parent, false);
         m.SetPositionAndRotation(sol, Quaternion.Euler(0f, angleY, 0f));
-        BlocL(m, "Salle", new Vector3(0f, 2.5f, 0f), new Vector3(10f, 5f, 8f), matBlanc, Vector3.zero, true);
-        BlocL(m, "Coupole", new Vector3(0f, 5f, 0f), new Vector3(4f, 3f, 4f), matBlanc, Vector3.zero, false, PrimitiveType.Sphere);
+        BlocL(m, "Salle", new Vector3(0f, 2.5f, 0f), new Vector3(10f, 5f, 8f), matChaux, Vector3.zero, true);
+        BlocL(m, "Coupole", new Vector3(0f, 5f, 0f), new Vector3(4f, 3f, 4f), matChaux, Vector3.zero, false, PrimitiveType.Sphere);
         BlocL(m, "Porte", new Vector3(0f, 1.3f, 4.05f), new Vector3(1.6f, 2.6f, 0.1f), matVertPorte, Vector3.zero, false);
-        BlocL(m, "Minaret", new Vector3(4f, 6.5f, -3f), new Vector3(2.4f, 13f, 2.4f), matBlanc, Vector3.zero, true);
-        BlocL(m, "Balcon", new Vector3(4f, 13.2f, -3f), new Vector3(3f, 0.4f, 3f), matBlanc, Vector3.zero, false);
+        BlocL(m, "Minaret", new Vector3(4f, 6.5f, -3f), new Vector3(2.4f, 13f, 2.4f), matChaux, Vector3.zero, true);
+        BlocL(m, "Balcon", new Vector3(4f, 13.2f, -3f), new Vector3(3f, 0.4f, 3f), matChaux, Vector3.zero, false);
         BlocL(m, "Neon vert", new Vector3(4f, 12.6f, -3f), new Vector3(2.5f, 0.2f, 2.5f), matNeonVert, Vector3.zero, false);
-        BlocL(m, "Lanterne", new Vector3(4f, 14.4f, -3f), new Vector3(1.6f, 2f, 1.6f), matBlanc, Vector3.zero, false);
+        BlocL(m, "Lanterne", new Vector3(4f, 14.4f, -3f), new Vector3(1.6f, 2f, 1.6f), matChaux, Vector3.zero, false);
         BlocL(m, "Pointe", new Vector3(4f, 15.8f, -3f), new Vector3(0.9f, 0.9f, 0.9f), matNeonVert, Vector3.zero, false, PrimitiveType.Sphere);
     }
 
@@ -1146,8 +1784,8 @@ public class GenerateurRoutes : MonoBehaviour
         Transform m = new GameObject("Marabout").transform;
         m.SetParent(parent, false);
         m.position = sol;
-        BlocL(m, "Murs", new Vector3(0f, 1.8f, 0f), new Vector3(4.5f, 3.6f, 4.5f), matBlanc, Vector3.zero, true);
-        BlocL(m, "Coupole", new Vector3(0f, 3.6f, 0f), new Vector3(3.8f, 3f, 3.8f), matBlanc, Vector3.zero, false, PrimitiveType.Sphere);
+        BlocL(m, "Murs", new Vector3(0f, 1.8f, 0f), new Vector3(4.5f, 3.6f, 4.5f), matChaux, Vector3.zero, true);
+        BlocL(m, "Coupole", new Vector3(0f, 3.6f, 0f), new Vector3(3.8f, 3f, 3.8f), matChaux, Vector3.zero, false, PrimitiveType.Sphere);
         BlocL(m, "Porte", new Vector3(0f, 1f, 2.27f), new Vector3(1f, 2f, 0.06f), matVertPorte, Vector3.zero, false);
         Palmier(m, sol + new Vector3(4f, 0f, 2f));
     }
@@ -1309,7 +1947,7 @@ public class GenerateurRoutes : MonoBehaviour
             }
 
             // Kiosques d'essence au bord de la nationale et de la piste (c'est la que la sel3a se vend)
-            if (v.style != StyleRoute.Montagne && plat && s >= prochainKiosque)
+            if (avecVillages && v.style != StyleRoute.Montagne && plat && s >= prochainKiosque)
             {
                 prochainKiosque = s + Random.Range(110f, 200f);
                 int cote = Random.value < 0.5f ? -1 : 1;
@@ -1378,11 +2016,22 @@ public class GenerateurRoutes : MonoBehaviour
     // Dune de sable (solide : on peut monter dessus... ou rester coince)
     void Dune(Transform parent, Vector3 sol, float taille)
     {
-        Mesh m = boules[Random.Range(0, boules.Count)];
+        int iForme = Random.Range(0, boules.Count);   // meme tirage qu'avant
+        Mesh m = formesDunes.Count > 0 ? formesDunes[iForme % formesDunes.Count] : boules[iForme];
         GameObject d = MeshObjet(parent, "Dune", m, matSable, sol + Vector3.down * taille * 0.05f,
-                                 Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), new Vector3(taille, taille * 0.28f, taille * 0.7f));
+                                 Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), new Vector3(taille * 1.2f, taille * 0.22f, taille * 0.9f));
         d.AddComponent<MeshCollider>().sharedMesh = m;
         d.layer = 0;
+        PoserAuSol(d);
+    }
+
+    // Une forme ne doit jamais flotter : on la descend jusqu'au sable
+    static void PoserAuSol(GameObject g)
+    {
+        Renderer r = g.GetComponent<Renderer>();
+        if (r == null) return;
+        float bas = r.bounds.min.y;
+        if (bas > SOL - 0.05f) g.transform.position += Vector3.down * (bas - SOL + 0.15f);
     }
 
     void Rocher(Transform parent, Vector3 sol, float taille)
@@ -1393,6 +2042,7 @@ public class GenerateurRoutes : MonoBehaviour
                                  new Vector3(taille, taille * 0.7f, taille * 0.85f));
         r.AddComponent<MeshCollider>().sharedMesh = m;
         r.layer = 0;
+        PoserAuSol(r);
     }
 
     // Laurier-rose (dans le lit des oueds) : buisson vert avec des fleurs roses
@@ -1421,6 +2071,8 @@ public class GenerateurRoutes : MonoBehaviour
     List<Mesh> couronnesVertes = new List<Mesh>();
     List<Mesh> couronnesSeches = new List<Mesh>();
     List<Mesh> boules = new List<Mesh>();
+    List<Mesh> formesDunes = new List<Mesh>();    // Phase 5 : dunes douces qui se fondent dans le sol
+    List<Mesh> formesTalus = new List<Mesh>();    // Phase 5 : talus de sable arrondi (sater)
     Material matHendi, matFruitHendi, matBuisson, matBuissonSec;
 
     void PreparerFormes()
@@ -1433,6 +2085,10 @@ public class GenerateurRoutes : MonoBehaviour
             couronnesSeches.Add(MeshCouronne(Random.Range(3, 6), true));
         }
         for (int k = 0; k < 8; k++) boules.Add(MeshBoule(k * 37 + graine, 0.35f));
+        // (tirages a part : le reste du niveau ne change pas)
+        formesDunes.Clear(); formesTalus.Clear();
+        for (int k = 0; k < 6; k++) formesDunes.Add(MeshDune(new System.Random(graine * 31 + k * 7)));
+        for (int k = 0; k < 4; k++) formesTalus.Add(MeshTalus(new System.Random(graine * 17 + k * 11)));
 
         matHendi      = Mat(new Color(0.40f, 0.55f, 0.34f));
         matFruitHendi = Mat(new Color(0.85f, 0.35f, 0.15f));
@@ -1514,13 +2170,27 @@ public class GenerateurRoutes : MonoBehaviour
         Mesh tronc = troncsPalmier[v];
         float courbe = tronc.bounds.max.x - 0.22f;   // decalage du sommet (le tronc est penche vers +x)
 
-        MeshObjet(arbre, "Tronc", tronc, matTronc, Vector3.zero, Quaternion.identity, new Vector3(1f, hauteur, 1f));
+        // Variete (Phase 5) : jeunes palmiers, vieux palmiers tres hauts, troncs un peu penches,
+        // couronnes plus ou moins grosses, deux verts. Tirage a part : le reste du niveau ne bouge pas.
+        System.Random alea = new System.Random(Mathf.RoundToInt(pied.x * 73.1f) ^ (Mathf.RoundToInt(pied.z * 19.7f) << 8) ^ graine);
+        double age = alea.NextDouble();
+        if (age < 0.18) hauteur = 3f + (float)alea.NextDouble() * 2.5f;            // jeune
+        else if (age > 0.88) hauteur = 11f + (float)alea.NextDouble() * 2.5f;      // vieux et tres haut
+        else hauteur *= 0.9f + (float)alea.NextDouble() * 0.2f;
+        float echelleCouronne = Mathf.Lerp(0.85f, 1.25f, (float)alea.NextDouble()) * (hauteur < 5.5f ? 1.1f : 1f);
+        float penche = ((float)alea.NextDouble() * 2f - 1f) * 5f;
+        arbre.rotation = arbre.rotation * Quaternion.Euler(penche, 0f, ((float)alea.NextDouble() * 2f - 1f) * 3f);
+        Material palme = alea.NextDouble() < 0.35 ? matPalmeClaire : matPalme;
+
+        MeshObjet(arbre, "Tronc", tronc, matTronc, Vector3.zero, Quaternion.identity,
+                  new Vector3(1f + (float)alea.NextDouble() * 0.25f, hauteur, 1f + (float)alea.NextDouble() * 0.25f));
 
         Vector3 sommet = new Vector3(courbe, hauteur, 0f);
         Quaternion tourne = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
         int vc = Random.Range(0, couronnesVertes.Count);
-        MeshObjet(arbre, "Palmes", couronnesVertes[vc], matPalme, sommet, tourne, Vector3.one * Random.Range(0.9f, 1.15f));
-        MeshObjet(arbre, "Palmes seches", couronnesSeches[vc], matDattes, sommet, tourne, Vector3.one);
+        float tirageCouronne = Random.Range(0.9f, 1.15f);   // garde le meme tirage qu'avant
+        MeshObjet(arbre, "Palmes", couronnesVertes[vc], palme, sommet, tourne, Vector3.one * tirageCouronne * echelleCouronne);
+        MeshObjet(arbre, "Palmes seches", couronnesSeches[vc], matDattes, sommet, tourne, Vector3.one * echelleCouronne);
 
         // Grappes de dattes
         int nbG = Random.Range(2, 5);
@@ -1733,6 +2403,83 @@ public class GenerateurRoutes : MonoBehaviour
     }
 
     // Boule bosselee (feuillage, buissons, dattes)
+    // Talus de sable visible (Phase 5) : forme arrondie, sans bords droits, qui s'enfonce un peu dans le sol
+    void TalusVisible(Transform parent, Vector3 piedMilieu, Quaternion rot, float longueur, int n)
+    {
+        if (formesTalus.Count == 0) return;
+        int k = ((n % formesTalus.Count) + formesTalus.Count) % formesTalus.Count;
+        float h = 2.6f + (k % 2) * 0.3f;
+        GameObject g = new GameObject("Talus");
+        g.transform.SetParent(parent, false);
+        g.transform.SetPositionAndRotation(new Vector3(piedMilieu.x, SOL - 0.12f, piedMilieu.z), rot);
+        g.transform.localScale = new Vector3(8f, h, longueur);
+        g.AddComponent<MeshFilter>().sharedMesh = formesTalus[k];
+        g.AddComponent<MeshRenderer>().sharedMaterial = matSable;
+        g.AddComponent<MeshCollider>().sharedMesh = formesTalus[k];   // on monte un peu sur la pente, le bloc invisible arrete
+        g.layer = 0;
+    }
+
+    // Talus : profil en cloche sur la largeur, crete qui ondule, bouts arrondis (les morceaux se chevauchent de 4 m)
+    static Mesh MeshTalus(System.Random alea)
+    {
+        int nx = 12, nz = 10;
+        float p1 = (float)alea.NextDouble() * 6.28f, p2 = (float)alea.NextDouble() * 6.28f;
+        List<Vector3> v = new List<Vector3>();
+        List<int> tri = new List<int>();
+        for (int j = 0; j <= nz; j++)
+        {
+            float t = (float)j / nz;
+            float bout = Mathf.Sin(Mathf.PI * t);                       // 0 aux deux bouts
+            float crete = 1f + bout * 0.12f * Mathf.Sin(t * 9f + p1);   // la crete ondule
+            float decal = bout * 0.06f * Mathf.Sin(t * 6f + p2);        // et serpente un peu
+            for (int i = 0; i <= nx; i++)
+            {
+                float x = (float)i / nx - 0.5f;
+                float q = Mathf.Clamp01(1f - Mathf.Pow((x - decal) * 2f, 2f));
+                float fin = Mathf.Clamp01(Mathf.Min(t, 1f - t) / 0.12f);   // les bouts descendent : pas de face coupee
+                fin = fin * fin * (3f - 2f * fin);
+                float y = q * q * (3f - 2f * q) * crete * fin;            // cloche douce, pente nulle au pied
+                v.Add(new Vector3(x, y, t - 0.5f));
+            }
+        }
+        for (int j = 0; j < nz; j++)
+            for (int i = 0; i < nx; i++)
+            {
+                int a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+                tri.Add(a); tri.Add(c); tri.Add(b);
+                tri.Add(b); tri.Add(c); tri.Add(d);
+            }
+        return Finir(v, tri, "Talus");
+    }
+
+    // Dune : bord a hauteur 0 (elle se fond dans le sable), cote au vent long et doux, cote abrite plus raide
+    static Mesh MeshDune(System.Random alea)
+    {
+        int n = 14;
+        float creteX = 0.15f + (float)alea.NextDouble() * 0.25f;
+        float p1 = (float)alea.NextDouble() * 6.28f;
+        List<Vector3> v = new List<Vector3>();
+        List<int> tri = new List<int>();
+        for (int j = 0; j <= n; j++)
+            for (int i = 0; i <= n; i++)
+            {
+                float u = (float)i / n * 2f - 1f, w = (float)j / n * 2f - 1f;
+                float uu = u < creteX ? (u - creteX) / (1f + creteX) : (u - creteX) / (1f - creteX) * 1.6f;
+                float r = Mathf.Sqrt(uu * uu + w * w * (1f + 0.15f * Mathf.Sin(u * 3f + p1)));
+                float q = Mathf.Clamp01(1f - r);
+                float y = q * q * (3f - 2f * q);
+                v.Add(new Vector3(u * 0.5f, y, w * 0.5f));
+            }
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                int a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+                tri.Add(a); tri.Add(c); tri.Add(b);
+                tri.Add(b); tri.Add(c); tri.Add(d);
+            }
+        return Finir(v, tri, "Dune");
+    }
+
     Mesh MeshBoule(int graineBoule, float bosses)
     {
         List<Vector3> v = new List<Vector3>();
@@ -1770,6 +2517,19 @@ public class GenerateurRoutes : MonoBehaviour
         m.SetVertices(v);
         m.SetTriangles(tri, 0);
         m.RecalculateNormals();
+        // Coordonnees de texture "en boite" (selon l'orientation de chaque point) pour les textures de RenduRealiste
+        Vector3[] normales = m.normals;
+        List<Vector2> uv = new List<Vector2>(v.Count);
+        for (int i = 0; i < v.Count; i++)
+        {
+            Vector3 n = normales[i], p = v[i] * 3f;
+            float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+            if (ay >= ax && ay >= az) uv.Add(new Vector2(p.x, p.z));
+            else if (ax >= az) uv.Add(new Vector2(p.z, p.y));
+            else uv.Add(new Vector2(p.x, p.y));
+        }
+        m.SetUVs(0, uv);
+        m.RecalculateTangents();
         m.RecalculateBounds();
         return m;
     }
@@ -1918,68 +2678,111 @@ public class GenerateurRoutes : MonoBehaviour
 
     // ------------------------------------------------------------------ Outils
 
+    // Couleurs : palette de la charte (ART_DIRECTION_BIBLE.md) - sable D9B887, terre B98A60, beige E8DCC5,
+    // asphalte C6B9A2, vert olive 657451, bleu tunisien. Pas de couleurs trop saturees.
+    // Le 2e parametre dit a RenduRealiste quelle texture poser (grain du sable, asphalte, crepi...).
     void CreerMateriaux()
     {
-        matSol        = Mat(new Color(0.78f, 0.64f, 0.44f));
-        matDepart     = Mat(new Color(0.60f, 0.58f, 0.54f));       // beton des depots
-        matMurHangar  = Mat(new Color(0.88f, 0.85f, 0.78f));
-        matTole       = Mat(new Color(0.46f, 0.50f, 0.47f));
-        matPorte      = Mat(new Color(0.28f, 0.36f, 0.42f));
-        matEnseigne   = Mat(new Color(0.55f, 0.12f, 0.10f));
-        matBois       = Mat(new Color(0.62f, 0.47f, 0.30f));
-        matFutBleu    = Mat(new Color(0.12f, 0.33f, 0.70f));
-        matFutRouge   = Mat(new Color(0.72f, 0.14f, 0.10f));
-        matArrivee    = Mat(new Color(0.20f, 0.70f, 0.30f));
+        matSol        = MatR(new Color(0.85f, 0.72f, 0.53f), RenduRealiste.Surface.Sable);     // sable D9B887
+        matDepart     = MatR(new Color(0.66f, 0.63f, 0.58f), RenduRealiste.Surface.Beton);     // beton des depots
+        matMurHangar  = MatR(new Color(0.88f, 0.85f, 0.78f), RenduRealiste.Surface.Crepi);
+        matTole       = MatR(new Color(0.55f, 0.56f, 0.53f), RenduRealiste.Surface.Tole);
+        matPorte      = Mat(new Color(0.30f, 0.37f, 0.42f));
+        matEnseigne   = Mat(new Color(0.52f, 0.17f, 0.13f));
+        matBois       = MatR(new Color(0.56f, 0.43f, 0.29f), RenduRealiste.Surface.Bois);
+        matFutBleu    = Mat(new Color(0.16f, 0.32f, 0.56f));
+        matFutRouge   = Mat(new Color(0.62f, 0.18f, 0.13f));
+        matArrivee    = Mat(new Color(0.25f, 0.60f, 0.30f));
         matPolice     = Mat(new Color(0.10f, 0.25f, 0.85f));
         matRadar      = Mat(new Color(0.90f, 0.10f, 0.10f));
-        matTerre      = Mat(new Color(0.76f, 0.62f, 0.43f));
-        matMuret      = Mat(new Color(0.75f, 0.75f, 0.78f));
-        matBlanc      = Mat(new Color(0.95f, 0.95f, 0.95f));
-        matOued       = Mat(new Color(0.86f, 0.76f, 0.55f));
-        matEau        = Mat(new Color(0.20f, 0.45f, 0.80f));
+        matTerre      = MatR(new Color(0.77f, 0.62f, 0.46f), RenduRealiste.Surface.Terre);     // terre B98A60 eclaircie (sous le soleil bas elle virait au rouge-brun)
+        matMuret      = MatR(new Color(0.74f, 0.72f, 0.68f), RenduRealiste.Surface.Beton);
+        matBlanc      = Mat(new Color(0.92f, 0.91f, 0.88f));
+        matOued       = MatR(new Color(0.84f, 0.76f, 0.59f), RenduRealiste.Surface.Sable);
+        matEau        = Mat(new Color(0.24f, 0.40f, 0.50f));
         matNoir       = Mat(new Color(0.08f, 0.08f, 0.08f));
-        matBache      = Mat(new Color(0.30f, 0.33f, 0.25f));
-        matTronc      = Mat(new Color(0.47f, 0.38f, 0.27f));       // tronc de palmier
-        matTroncFonce = Mat(new Color(0.33f, 0.27f, 0.21f));       // tronc d'olivier
-        matPalme      = Mat(new Color(0.24f, 0.42f, 0.17f));       // palmes vertes
-        matPalmeClaire= Mat(new Color(0.35f, 0.52f, 0.22f));
-        matDattes     = Mat(new Color(0.55f, 0.43f, 0.25f));       // palmes seches
-        matDattesMures= Mat(new Color(0.62f, 0.30f, 0.08f));       // grappes de dattes
-        matOlivier    = Mat(new Color(0.36f, 0.43f, 0.28f));       // feuillage gris-vert
-        matOlivierClair = Mat(new Color(0.47f, 0.53f, 0.38f));
+        matBache      = Mat(new Color(0.34f, 0.36f, 0.29f));
+        matTronc      = MatR(new Color(0.47f, 0.39f, 0.30f), RenduRealiste.Surface.Ecorce);    // tronc de palmier
+        matTroncFonce = MatR(new Color(0.34f, 0.29f, 0.23f), RenduRealiste.Surface.Ecorce);    // tronc d'olivier
+        matPalme      = MatR(new Color(0.40f, 0.45f, 0.31f), RenduRealiste.Surface.Feuillage); // vert olive 657451
+        matPalmeClaire= MatR(new Color(0.49f, 0.52f, 0.36f), RenduRealiste.Surface.Feuillage);
+        matDattes     = MatR(new Color(0.62f, 0.52f, 0.35f), RenduRealiste.Surface.Feuillage); // palmes seches
+        matDattesMures= Mat(new Color(0.55f, 0.31f, 0.13f));       // grappes de dattes
+        matOlivier    = MatR(new Color(0.42f, 0.46f, 0.35f), RenduRealiste.Surface.Feuillage); // feuillage gris-vert
+        matOlivierClair = MatR(new Color(0.53f, 0.56f, 0.44f), RenduRealiste.Surface.Feuillage);
 
         // Routes et desert
-        matRapiecage  = Mat(new Color(0.15f, 0.15f, 0.16f));       // goudron rapiece, plus noir
-        matLigne      = Mat(new Color(0.80f, 0.78f, 0.70f));       // peinture usee
-        matSable      = Mat(new Color(0.86f, 0.72f, 0.50f));
-        matOrniere    = Mat(new Color(0.52f, 0.38f, 0.24f));
-        matGalet      = Mat(new Color(0.70f, 0.67f, 0.60f));
-        matGravier    = Mat(new Color(0.60f, 0.56f, 0.50f));
-        matColline    = Mat(new Color(0.72f, 0.57f, 0.38f));
-        matRocher     = Mat(new Color(0.58f, 0.48f, 0.38f));
-        matPierreRouge= Mat(new Color(0.72f, 0.12f, 0.10f));
-        matBasCote    = new[] { Mat(new Color(0.74f, 0.61f, 0.42f)), Mat(new Color(0.70f, 0.54f, 0.35f)), Mat(new Color(0.62f, 0.55f, 0.46f)) };
-        matFleurRose  = Mat(new Color(0.95f, 0.45f, 0.65f));
+        matRapiecage  = MatR(new Color(0.22f, 0.22f, 0.22f), RenduRealiste.Surface.Asphalte);  // goudron rapiece, plus sombre
+        matLigne      = Mat(new Color(0.82f, 0.80f, 0.72f));       // peinture usee
+        matSable      = MatR(new Color(0.85f, 0.75f, 0.60f), RenduRealiste.Surface.Sable);
+        matOrniere    = MatR(new Color(0.58f, 0.45f, 0.32f), RenduRealiste.Surface.Terre);
+        matGalet      = MatR(new Color(0.72f, 0.69f, 0.62f), RenduRealiste.Surface.Gravier);
+        matGravier    = MatR(new Color(0.66f, 0.61f, 0.54f), RenduRealiste.Surface.Gravier);
+        matColline    = MatR(new Color(0.81f, 0.68f, 0.51f), RenduRealiste.Surface.Terre);
+        matRocher     = MatR(new Color(0.62f, 0.52f, 0.42f), RenduRealiste.Surface.Roche);
+        matPierreRouge= Mat(new Color(0.68f, 0.16f, 0.12f));
+        matBasCote    = new[] { MatR(new Color(0.80f, 0.67f, 0.50f), RenduRealiste.Surface.Sable),
+                                MatR(new Color(0.80f, 0.67f, 0.51f), RenduRealiste.Surface.Piste),
+                                MatR(new Color(0.68f, 0.62f, 0.54f), RenduRealiste.Surface.Gravier) };
+        matFleurRose  = Mat(new Color(0.86f, 0.50f, 0.62f));
 
-        // Villages
-        matMursMaison = new[] { Mat(new Color(0.95f, 0.94f, 0.90f)), Mat(new Color(0.90f, 0.86f, 0.76f)),
-                                Mat(new Color(0.86f, 0.74f, 0.58f)), Mat(new Color(0.70f, 0.66f, 0.62f)) };   // la derniere : pas finie (briques grises)
-        matSoubassement = Mat(new Color(0.55f, 0.50f, 0.45f));
-        matBleuTunisie= Mat(new Color(0.10f, 0.40f, 0.75f));
-        matVertPorte  = Mat(new Color(0.10f, 0.45f, 0.25f));
+        // Villages : murs chaules (beige E8DCC5, blanc casse, ocre), soubassement, portes bleues
+        matMursMaison = new[] { MatR(new Color(0.94f, 0.93f, 0.89f), RenduRealiste.Surface.Crepi),
+                                MatR(new Color(0.91f, 0.86f, 0.77f), RenduRealiste.Surface.Crepi),
+                                MatR(new Color(0.85f, 0.74f, 0.60f), RenduRealiste.Surface.Crepi),
+                                MatR(new Color(0.68f, 0.64f, 0.60f), RenduRealiste.Surface.Beton) };   // la derniere : pas finie (briques grises)
+        matSoubassement = MatR(new Color(0.58f, 0.52f, 0.45f), RenduRealiste.Surface.Beton);
+        matBleuTunisie= Mat(new Color(0.12f, 0.40f, 0.68f));
+        matVertPorte  = Mat(new Color(0.14f, 0.40f, 0.28f));
         matFenetreAllumee = MatLumineux(new Color(1f, 0.82f, 0.45f), 1.6f);
         matNeonVert   = MatLumineux(new Color(0.1f, 1f, 0.35f), 2.5f);
         matEnseigneVerte = MatLumineux(new Color(0.05f, 0.55f, 0.25f), 1.2f);
-        matAuvent     = Mat(new Color(0.85f, 0.25f, 0.18f));
-        matEssence    = Mat(new Color(0.95f, 0.78f, 0.10f));
-        matBleuPanneau= Mat(new Color(0.08f, 0.28f, 0.65f));
+        matAuvent     = Mat(new Color(0.72f, 0.32f, 0.22f));       // toile terre cuite (plus rouge vif)
+        matEssence    = Mat(new Color(0.88f, 0.72f, 0.18f));
+        matBleuPanneau= Mat(new Color(0.10f, 0.28f, 0.60f));
         matPeau       = Mat(new Color(0.70f, 0.50f, 0.36f));
         matHabits     = new[] { Mat(new Color(0.45f, 0.33f, 0.22f)), Mat(new Color(0.82f, 0.78f, 0.68f)),
                                 Mat(new Color(0.32f, 0.33f, 0.36f)), Mat(new Color(0.22f, 0.27f, 0.40f)) };
         matLaine      = Mat(new Color(0.88f, 0.85f, 0.76f));
         matChameau    = Mat(new Color(0.70f, 0.52f, 0.32f));
-        matRouille    = Mat(new Color(0.48f, 0.26f, 0.14f));
+        matRouille    = MatR(new Color(0.48f, 0.28f, 0.16f), RenduRealiste.Surface.Tole);
+        matChaux      = MatR(new Color(0.95f, 0.94f, 0.91f), RenduRealiste.Surface.Crepi);   // mosquee, marabout
+        matEncadrement= MatR(new Color(0.82f, 0.76f, 0.66f), RenduRealiste.Surface.Beton);
+        matEnseigneBoutique = Mat(new Color(0.16f, 0.36f, 0.24f));
     }
+
+    // Materiau d'une route. Si la couleur est encore celle d'origine, on prend la couleur de la charte
+    // (si tu as choisi ta propre couleur dans l'Inspector, on la garde).
+    Material MatVoie(Voie v)
+    {
+        Color c = v.couleur;
+        RenduRealiste.Surface s = RenduRealiste.Surface.Asphalte;
+        if (v.style == StyleRoute.Goudron)
+        {
+            // Asphalte C6B9A2 (goudron eclairci par le soleil), un peu assombri pour se detacher du sable
+            if (Proche(c, new Color(0.27f, 0.27f, 0.28f)) || Proche(c, new Color(0.25f, 0.25f, 0.27f)))
+                c = new Color(0.78f, 0.73f, 0.64f) * 0.62f;
+        }
+        else if (v.style == StyleRoute.Piste)
+        {
+            s = RenduRealiste.Surface.Piste;
+            if (Proche(c, new Color(0.66f, 0.50f, 0.32f))) c = new Color(0.73f, 0.58f, 0.42f);   // terre B98A60 eclaircie
+        }
+        else
+        {
+            s = RenduRealiste.Surface.Gravier;
+            if (Proche(c, new Color(0.52f, 0.47f, 0.40f))) c = new Color(0.60f, 0.55f, 0.48f);
+        }
+        c.a = 1f;
+        return MatR(c, s);
+    }
+
+    static bool Proche(Color a, Color b)
+    {
+        return Mathf.Abs(a.r - b.r) < 0.02f && Mathf.Abs(a.g - b.g) < 0.02f && Mathf.Abs(a.b - b.b) < 0.02f;
+    }
+
+    Material MatR(Color c, RenduRealiste.Surface s) { return RenduRealiste.Role(Mat(c), s); }
 
     // Objet decoratif sans collision, place en coordonnees locales
     GameObject Visuel(Transform parent, PrimitiveType type, string nom, Vector3 localPos, Vector3 taille, Material mat, Quaternion localRot)
@@ -2026,6 +2829,7 @@ public class GenerateurRoutes : MonoBehaviour
         Material m = new Material(s);
         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
         m.color = c;
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.25f);   // plus de plastique brillant
         return m;
     }
 }

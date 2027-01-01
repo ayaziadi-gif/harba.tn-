@@ -201,6 +201,13 @@ public class FinCinematique : MonoBehaviour
         Ecrire(new Rect(0, H * 0.6f, W, H * 0.12f), "8asra w t3adet !", gros, new Color(0.35f, 1f, 0.45f), a);
         GUIStyle s2 = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(H * 0.03f), alignment = TextAnchor.MiddleCenter, wordWrap = true };
         Ecrire(new Rect(W * 0.1f, H * 0.72f, W * 0.8f, H * 0.08f), detail, s2, Color.white, a);
+        // le client de Sfax sort du petit garage et paie Zgaw
+        float u = StyleUI.Unite;
+        Rect bulle = new Rect(W * 0.2f, H * 0.80f - u * 0.5f, W * 0.6f, u * 3.6f);
+        GUI.color = new Color(1f, 1f, 1f, a);
+        StyleUI.Panneau(bulle, new Color(0.98f, 0.96f, 0.90f, 0.95f * a), u * 0.8f);
+        GUIStyle sc = StyleUI.Texte(Mathf.RoundToInt(u * 1.3f), new Color(0.10f, 0.09f, 0.08f, a), TextAnchor.MiddleCenter, true, false, true);
+        GUI.Label(bulle, "3am Salah (le client) : \"Ya3tik essa7a ya Zgaw ! Hak flousek, w ma ra9itnich.\"", sc);
         GUI.color = avant;
     }
 

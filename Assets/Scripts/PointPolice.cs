@@ -64,18 +64,18 @@ public class PointPolice : MonoBehaviour
         style.fontSize = 22;
         style.fontStyle = FontStyle.Bold;
         style.alignment = TextAnchor.UpperRight;
-        style.normal.textColor = Color.black;
+        style.normal.textColor = Color.white;
 
-        GUI.Label(new Rect(Screen.width - 410, 10, 400, 30), "Bonus route : +" + Mathf.RoundToInt(Score / 10f) + " DT", style);
-        GUI.Label(new Rect(Screen.width - 410, 40, 400, 30), "Polices esquivees : " + PolicesEsquivees, style);
+        StyleUI.TexteContour(new Rect(Screen.width - 410, 10, 400, 30), "Bonus route : +" + Mathf.RoundToInt(Score / 10f) + " DT", style);
+        StyleUI.TexteContour(new Rect(Screen.width - 410, 40, 400, 30), "Polices esquivees : " + PolicesEsquivees, style);
 
         if (Time.time < finMessage)
         {
             GUIStyle grand = new GUIStyle(style);
             grand.fontSize = 30;
             grand.alignment = TextAnchor.MiddleCenter;
-            grand.normal.textColor = new Color(0.1f, 0.2f, 0.9f);
-            GUI.Label(new Rect(0, Screen.height * 0.25f, Screen.width, 45), message, grand);
+            grand.normal.textColor = new Color(0.45f, 0.75f, 1f);
+            StyleUI.TexteContour(new Rect(0, Screen.height * 0.25f, Screen.width, 45), message, grand);
         }
     }
 }

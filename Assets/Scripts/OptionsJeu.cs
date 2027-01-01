@@ -6,6 +6,21 @@ using UnityEngine;
 // Les nouvelles idees viendront ici, chacune avec sa case.
 public class OptionsJeu : MonoBehaviour
 {
+    [Header("Graphismes (touche G en jeu = changer la qualite)")]
+    public bool graphismesHD = true;                       // decoche = l'ancien rendu, sans les effets
+    public QualiteGraphismes qualiteGraphismes = QualiteGraphismes.Haute;   // Basse si ton PC rame, Ultra si il est puissant
+    public Ambiance ambiance = Ambiance.Auto;              // Auto = selon la mission (1 aube, 2 journee, 3 fin d'apres-midi). Ou choisis : Aube, Jour, FinApresMidi, Nuit
+    public bool cielCoucherDeSoleil = true;                // ciel dessine par le jeu (degrade, soleil, nuages). Decoche = ciel simple de Unity
+    public bool soleilDeCote = true;                       // soleil a droite : scene bien eclairee. Decoche = soleil en face (contre-jour, plus sombre)
+    [Range(0f, 2f)] public float forceCouleurs = 1f;       // reglage de l'image (contraste, chaleur) : 0 = brut, 1 = naturel (conseille), 2 = plus marque
+    [Range(-1f, 1f)] public float luminosite = 0f;         // image plus sombre (-) ou plus claire (+)
+    [Range(0f, 2f)] public float forceBloom = 1f;          // le halo autour du soleil et des lumieres
+    [Range(0f, 2f)] public float brouillard = 1f;          // 0 = pas de brume, 1 = normal, 2 = beaucoup
+    public bool flouLointain = true;                       // profondeur de champ : le lointain est doux (Haute et Ultra)
+    public bool flouDeVitesse = true;                      // flou quand tu vas vite (Ultra seulement)
+    public bool materiauxRealistes = true;                 // le sable et les murs ne brillent plus comme du plastique
+    public bool texturesProcedurales = true;               // grain du sable, asphalte, crepi des murs, tole... (calcule au lancement, rien a telecharger)
+
     [Header("Argent")]
     public bool avecArgent = true;           // dinars, garage payant, niveaux a acheter
     public int prixNiveau = 150;             // prix pour debloquer un niveau sans le gagner
@@ -21,7 +36,7 @@ public class OptionsJeu : MonoBehaviour
     public bool avecPoliceGaree = true;    // decoche = seulement la police des barrages
     [Range(0f, 1f)] public float proportionPoliceGaree = 0.4f;   // 0.4 = on garde 4 voitures de police garees sur 10 (1 = toutes)
     public TypePolice typePolice = TypePolice.Melange;
-    public bool avecControlePolice = true;   // au 1er barrage : controle, Ba5ano a peur et s'enfuit (scene)
+    public bool avecControlePolice = true;   // au 1er barrage : controle, Zgaw a peur et s'enfuit (scene)
 
     [Header("Route amusante")]
     public bool avecTremplins = false;       // (supprimes : ne fait plus rien)
@@ -49,29 +64,31 @@ public class OptionsJeu : MonoBehaviour
     [Header("Introduction")]
     public bool introCourte = true;                        // la nouvelle intro (25 s, facon film). Decoche = l'ancienne intro au the
 
-    public string nomChauffeur = "Ba5ano";                 // le nom du chauffeur dans l'intro et au controle de police
+    public string nomChauffeur = "Zgaw";                 // le nom du chauffeur dans l'intro et au controle de police
 
     [Header("Ami bavard")]
     public bool avecAmi = true;                            // l'ami assis a cote parle pendant la course
     public string nomAmi = "Hamma";
 
     [Header("Generique de fin")]
-    public string auteurJeu = "Aya ziedi chayma houch ";                       // "Un jeu de ..."
+    public string auteurJeu = "Aya";                       // "Un jeu de ..."
     public string[] creditsMusique = { };                  // ex : "Musique du menu : (titre de ta chanson)"
     public string[] remerciements = { "Ma famille", "Mes amis", "Mes professeurs", "Ben Guerdane et Sfax" };
 
     [Header("Discussion de groupe des contrebandiers (debut et fin)")]
     public bool avecStoryFin = true;                       // decoche = pas de cinematique ni de discussion (ancien ecran de fin)
     public bool avecStoryDebut = true;                     // la discussion du debut (les nouvelles infos), avant l'introduction
-    public string texteStoryDebut = "ey ya jme3a rabi yjibna fel sweb ";   // ton message dans le groupe
+    public string texteStoryDebut = "cc les babies, tw inchallah bech netwaklou 3ala allah";   // ton message dans le groupe
     public string[] membresGroupe =                        // 0 = le chef, 1 = le guetteur, 2 = l'ami, puis les autres
     {
-        "capo", "serpent", "Hamma", "Nouri", "zarga",
+        "El Chef", "Lassa3 (3assas)", "Hamma", "Nouri", "Sami Mareth",
     };
-    [HideInInspector] public string pseudoStory = "win el harba_tn";   // (ancien, plus utilise)
+    [HideInInspector] public string pseudoStory = "harba_tn";   // (ancien, plus utilise)
     [HideInInspector] public string[] amisStory = { };          // (ancien, plus utilise)
 
     public enum TypePolice { Melange, Police, GardeNationale }
+    public enum QualiteGraphismes { Basse, Moyenne, Haute, Ultra }
+    public enum Ambiance { Auto, Aube, Jour, FinApresMidi, Nuit }
 
     static OptionsJeu instance;
 

@@ -2,7 +2,7 @@ using UnityEngine;
 
 // Contrebande Tunisie - un personnage VIVANT (menu, galerie, cinematique de deblocage, resultats)
 // Il respire, cligne des yeux, regarde la camera, parle (la bouche bouge) et a SA facon de bouger :
-//   Ba5ano     : torse bombe, menton haut, il baisse ses lunettes pour te regarder, lisse sa moustache
+//   Zgaw     : torse bombe, menton haut, il baisse ses lunettes pour te regarder, lisse sa moustache
 //   Ba5ana     : main sur la hanche, "tsk tsk" avec le doigt, tape du pied, leve les yeux au ciel
 //   Mehdi      : rebondit en rythme, regarde son telephone, petit pas de danse
 //   Rym        : sautille, regarde sa montre (l'examen !), rit, refait sa queue de cheval
@@ -33,6 +33,7 @@ public class HerosVivant : MonoBehaviour
     bool premier = true;
     Transform[] ignorerSol;
     Vector3 lunettes0;
+    ModeleReel reel;   // le personnage realiste (Mixamo), s'il existe
 
     public static HerosVivant Creer(Heros.Fiche f, Vector3 position, Quaternion rotation, Transform parent = null, bool silhouette = false, Heros.Look look = null)
     {
@@ -50,7 +51,14 @@ public class HerosVivant : MonoBehaviour
         Silhouette = silhouette;
         Tenue = look == null ? Tenues.Signature(f) : "";
         corps = ModeleHeros.Pivot(transform, "Corps", Vector3.zero);
-        Os = ModeleHeros.ConstruireDebout(corps, look ?? Tenues.LookPorte(f), silhouette);
+        Heros.Look lk = look ?? Tenues.LookPorte(f);
+        Os = ModeleHeros.ConstruireDebout(corps, lk, silhouette);
+        // le personnage realiste (Mixamo) : il remplace les formes simples (pas pour les silhouettes bloquees)
+        if (!silhouette)
+        {
+            reel = ModeleReel.Creer(f, lk, transform);
+            if (reel != null) ModeleReel.CacherFormes(corps);
+        }
         os = new[] { Os.torse, Os.tete, Os.epauleG, Os.epauleD, Os.coudeG, Os.coudeD, Os.hancheG, Os.hancheD, Os.genouG, Os.genouD };
         avant = new Quaternion[os.Length];
         if (Os.lunettes != null) lunettes0 = Os.lunettes.localPosition;
@@ -128,6 +136,16 @@ public class HerosVivant : MonoBehaviour
         TeteVersCible();
         Melanger(dt);
         Visage(dt);
+        if (reel != null)
+        {
+            switch (Actuelle)
+            {
+                case Anim.Marche: reel.Jouer(ModeleReel.Anim.Marche); break;
+                case Anim.Victoire: reel.Jouer(ModeleReel.Clip(ModeleReel.Anim.Victoire) != null ? ModeleReel.Anim.Victoire : ModeleReel.Anim.Attente); break;
+                case Anim.Salut: case Anim.Reaction: reel.Jouer(ModeleReel.Clip(ModeleReel.Anim.Salut) != null ? ModeleReel.Anim.Salut : ModeleReel.Anim.Attente); break;
+                default: reel.Jouer(ModeleReel.Anim.Attente); break;
+            }
+        }
     }
 
     // Pose de base : debout, bras le long du corps

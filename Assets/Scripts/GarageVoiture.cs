@@ -54,7 +54,8 @@ public class GarageVoiture : MonoBehaviour
 
     static readonly string[] nomsRetro = { "RIEN", "TASBI7", "KHOMSA" };
     static readonly string[] nomsAntenne = { "RIEN", "DRAPEAU" };
-    static readonly string[] nomsCachette = { "RIEN", "BACHE", "DOUBLE FOND" };
+    // (la bache bleue sur les bidons est enlevee : il reste RIEN ou DOUBLE FOND)
+    static readonly string[] nomsCachette = { "RIEN", "DOUBLE FOND" };
     // Chance que la police GAREE au bord de la route ne remarque rien (0 % sans cachette)
     static readonly float[] chanceIgnoree = { 0f, 0.35f, 0.7f };
 
@@ -65,7 +66,7 @@ public class GarageVoiture : MonoBehaviour
     static readonly int[] prixJantes = { 0, 50, 80 };
     static readonly int[] prixRetro = { 0, 20, 20 };
     static readonly int[] prixAntenne = { 0, 15 };
-    static readonly int[] prixCachette = { 0, 60, 250 };
+    static readonly int[] prixCachette = { 0, 250 };
 
     string messageMagasin = "";
     Color couleurMagasin = Color.white;
@@ -77,7 +78,8 @@ public class GarageVoiture : MonoBehaviour
     // ------------------------------------------------------------------ La cachette (lue par la police)
 
     // 0 = rien, 1 = bache, 2 = double fond
-    public static int Cachette { get { return Choix("cachette", nomsCachette.Length); } }
+    // (ancienne sauvegarde "bache" = double fond offert)
+    public static int Cachette { get { return PlayerPrefs.GetInt("garage_cachette", 0) > 0 ? 2 : 0; } }
 
     // Chance que la police VOIE la sel3a quand tu passes un barrage calmement
     public static float ChanceVue()
@@ -543,7 +545,7 @@ public class GarageVoiture : MonoBehaviour
             case 4:
             {
                 OptionsJeu o = OptionsJeu.Actuel;
-                float[] vue = { o.fouilleSansCachette, o.fouilleBache, o.fouilleDoubleFond };
+                float[] vue = { o.fouilleSansCachette, o.fouilleDoubleFond };
                 string[] details = new string[nomsCachette.Length];
                 for (int i = 0; i < details.Length; i++)
                     details[i] = o.avecFouille ? "Police te voit : " + Mathf.RoundToInt(vue[i] * 100f) + " %" : "Pas de fouille";

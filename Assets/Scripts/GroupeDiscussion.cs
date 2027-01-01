@@ -2,11 +2,12 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using System.Collections.Generic;
 
-// Contrebande Tunisie - la DISCUSSION DE GROUPE des contrebandiers (sur le telephone de Ba5ano)
-// AU DEBUT (avant l'intro) : le chef, le guetteur et les autres donnent les NOUVELLES INFOS de la nuit :
-//   la route, les barrages (avec leurs vrais noms), la vitesse de la police, le policier qui dort...
-//   et Ba5ano ecrit : "cc les babies, tw inchallah bech netwaklou 3ala allah".
-// A LA FIN : Ba5ano raconte sa nuit avec les VRAIES PHOTOS du jeu (barrage, fuite, chevre, ane...),
+// Contrebande Tunisie - la DISCUSSION DE GROUPE des contrebandiers (sur le telephone de Zgaw)
+// AU DEBUT (avant l'intro) : une discussion COURTE (6 messages) avec les infos de la nuit :
+//   la mission, les barrages (avec leurs vrais noms), la vitesse de la police.
+//   Chaque message en tunisien a sa TRADUCTION en francais dessous (comme des sous-titres).
+//   Zgaw ecrit : "cc les babies, tw inchallah bech netwaklou 3ala allah".
+// A LA FIN : Zgaw raconte sa nuit avec les VRAIES PHOTOS du jeu (barrage, fuite, chevre, ane...),
 //   les autres repondent, et le chef fait le bilan (argent, vitesse max, barrages, polices semees).
 // Les messages arrivent un par un ("... est en train d'ecrire"), avec des coeurs sous les messages.
 // Touches : ESPACE = plus vite, clic = message suivant, ECHAP = fermer.
@@ -38,6 +39,7 @@ public class GroupeDiscussion : MonoBehaviour
     {
         public int auteur;            // index du membre, MOI ou INFO
         public string texte = "";
+        public string fr = "";        // la traduction en francais (ecrite sous le message)
         public Texture2D photo;
         public int coeurs;
         public float hauteur;         // calculee au dessin
@@ -52,7 +54,7 @@ public class GroupeDiscussion : MonoBehaviour
     float defilement, defilementVise;
     System.Action quandFermee;
     string[] membres;
-    string moi = "Ba5ano";
+    string moi = "Zgaw";
     string titre = "HARBA  Ben Guerdane - Sfax";
     Texture2D texCercle, texCoeur, texArrondi;
     GUIStyle styleArrondi;
@@ -90,7 +92,7 @@ public class GroupeDiscussion : MonoBehaviour
     {
         Ouverte = true;
         OptionsJeu o = OptionsJeu.Actuel;
-        moi = Heros.NomHistoire;   // le personnage choisi (Ba5ano = le nom des Options Jeu)
+        moi = Heros.NomHistoire;   // le personnage choisi (Zgaw = le nom des Options Jeu)
         membres = (o.membresGroupe != null && o.membresGroupe.Length >= 3) ? o.membresGroupe
                 : new[] { "El Chef", "Lassa3 (3assas)", "Hamma", "Nouri", "Sami Mareth" };
         texCercle = Forme(64, (x, y) => x * x + y * y <= 1f);
@@ -113,30 +115,41 @@ public class GroupeDiscussion : MonoBehaviour
     int Ami => 2;
     int Autre => membres.Length > 3 ? 3 + hasard.Next(0, membres.Length - 3) : Ami;
 
-    void Ajouter(int auteur, string texte, Texture2D photo = null, int coeurs = -1)
+    void Ajouter(int auteur, string texte, Texture2D photo = null, int coeurs = -1, string fr = null)
     {
-        messages.Add(new Message { auteur = auteur, texte = texte, photo = photo, coeurs = coeurs >= 0 ? coeurs : (hasard.Next(0, 3) == 0 ? hasard.Next(1, 5) : 0) });
+        messages.Add(new Message { auteur = auteur, texte = texte, fr = fr ?? "", photo = photo, coeurs = coeurs >= 0 ? coeurs : (hasard.Next(0, 3) == 0 ? hasard.Next(1, 5) : 0) });
+    }
+
+    // Le texte affiche dans la bulle : le message, puis la traduction en francais (en italique, plus clair)
+    static string Affiche(Message m)
+    {
+        string t = (m.texte ?? "").Replace("<", "\u2039").Replace(">", "\u203a");
+        if (string.IsNullOrEmpty(m.fr)) return t;
+        string couleur = m.auteur == MOI ? "#e3edff" : "#ffd98a";
+        return t + "\n<i><color=" + couleur + ">" + m.fr + "</color></i>";
     }
 
     // ------------------------------------------------------------------ La discussion du debut : les nouvelles infos
 
     void RemplirDebut(InfosDepart i, JournalPartie.Evenement photoCour)
     {
+        // COURT : 6 messages, une seule idee par message, avec la traduction en francais
         Ajouter(INFO, "Aujourd'hui, 03:12");
-        Ajouter(Chef, "Salam lkol. Ellila fama 58 bidoun. " + moi + " ychedd el karhba.");
-        Ajouter(Chef, "Route : " + i.route + (string.IsNullOrEmpty(i.description) ? "" : " (" + i.description.ToLower() + ")."));
+        Ajouter(Chef, "Ellila 58 bidoun l " + i.arrivee + ". " + moi + " ychedd el karhba.",
+                fr: "Cette nuit : 58 bidons pour " + i.arrivee + ". C'est " + moi + " qui conduit.");
         if (i.barrages.Count > 0)
-            Ajouter(Guetteur, "Nouvelles infos : barrage fi " + string.Join(" w ", i.barrages) + ". Passi ta7t 30 km/h, ma tforcich !");
-        Ajouter(Guetteur, "El police ellila tjri " + i.policeKmh + " km/h max. Ken jrat warak, zid w hiya ma tla7gekch.");
-        if (i.policierQuiDort) Ajouter(Autre, "W fama 7akem rakedh fel karhba 9bal el village... ma tklaxonnich 7dheh hhh");
-        if (i.fouille) Ajouter(Autre, "Rodd belek, ellila y3amlou controle 3al karhbet. Ken 7assit b chay, jri.");
-        Ajouter(Ami, "Ena m3ak fel karhba. Jib el kaskrout w el ma.");
+            Ajouter(Guetteur, "Barrage fi " + string.Join(" w ", i.barrages) + ". Passi ta7t 30 !",
+                    fr: "Barrage a " + string.Join(" et ", i.barrages) + ". Passe sous 30 km/h !");
+        Ajouter(Guetteur, "El police tjri " + i.policeKmh + " max. Ken jrat warak, zid !",
+                fr: "La police roule a " + i.policeKmh + " km/h max. Si elle te suit, accelere !");
         string texte = OptionsJeu.Actuel.texteStoryDebut;
         if (string.IsNullOrEmpty(texte)) texte = "cc les babies, tw inchallah bech netwaklou 3ala allah";
         if (photoCour != null && photoCour.photo != null) Ajouter(MOI, "", photoCour.photo, 2);
-        Ajouter(MOI, texte, null, 4);
-        Ajouter(Chef, "Rabbi m3ak. Na7i leblaka w tafi edhaw. Ki toussel l " + i.arrivee + ", 9olli \"8asra w t3adet\".", null, 3);
-        Ajouter(Guetteur, "Yalla, bismillah. Na3tik el akhbar fel triq.");
+        // (la traduction ne s'affiche que pour le message d'origine : si tu changes le texte, ecris ta traduction ici)
+        string trad = texte == "cc les babies, tw inchallah bech netwaklou 3ala allah" ? "Salut tout le monde, on y va, a la grace de Dieu." : null;
+        Ajouter(MOI, texte, null, 4, trad);
+        Ajouter(Chef, "Rabbi m3ak. Na7i leblaka w tafi edhaw.", null, 3,
+                "Que Dieu te protege. Enleve les plaques et eteins les phares.");
     }
 
     // ------------------------------------------------------------------ La discussion de la fin : la nuit racontee avec les photos
@@ -290,7 +303,7 @@ public class GroupeDiscussion : MonoBehaviour
         else if (debut)
         {
             tempsFini += dt;
-            if (tempsFini > 2.5f) fermeture = true;   // la discussion du debut se ferme toute seule
+            if (tempsFini > 2f) fermeture = true;   // la discussion du debut se ferme toute seule
         }
         defilement = Mathf.Lerp(defilement, defilementVise, 1f - Mathf.Exp(-10f * dt));
     }
@@ -303,7 +316,8 @@ public class GroupeDiscussion : MonoBehaviour
         ecrit = false;
         SonsJeu.Effet(m.auteur == MOI ? "like" : "notif", 0.35f);
         Message prochain = visibles < messages.Count ? messages[visibles] : null;
-        minuteur = prochain == null ? 0f : (prochain.auteur == MOI ? 0.9f : Mathf.Clamp(1.1f + prochain.texte.Length * 0.025f, 1.2f, 2.6f));
+        int longueur = prochain == null ? 0 : prochain.texte.Length + (debut ? prochain.fr.Length / 2 : 0);
+        minuteur = prochain == null ? 0f : (prochain.auteur == MOI ? 1.0f : Mathf.Clamp(1.1f + longueur * 0.025f, 1.3f, 2.8f));
         if (prochain != null && prochain.photo != null) minuteur = 0.9f;
         if (visibles >= messages.Count) fini = true;
     }
@@ -387,11 +401,12 @@ public class GroupeDiscussion : MonoBehaviour
     void DessinerMessages(Rect zone)
     {
         GUI.BeginGroup(zone);
-        float m = 10 * k, lmax = zone.width * 0.68f, avatar = 30 * k;
-        GUIStyle s = Style(14, FontStyle.Normal, TextAnchor.UpperLeft, Color.white);
+        float m = 10 * k, lmax = zone.width * 0.74f, avatar = 30 * k;
+        GUIStyle s = Style(debut ? 17 : 15, FontStyle.Normal, TextAnchor.UpperLeft, Color.white);
         s.wordWrap = true;
+        s.richText = true;   // pour la traduction en italique
         s.padding = new RectOffset(Mathf.RoundToInt(12 * k), Mathf.RoundToInt(12 * k), Mathf.RoundToInt(8 * k), Mathf.RoundToInt(8 * k));
-        GUIStyle nomStyle = Style(11, FontStyle.Bold, TextAnchor.LowerLeft, new Color(1f, 1f, 1f, 0.55f));
+        GUIStyle nomStyle = Style(13, FontStyle.Bold, TextAnchor.LowerLeft, new Color(1f, 1f, 1f, 0.55f));
         GUIStyle info = Style(11, FontStyle.Normal, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.5f));
 
         // hauteur totale, pour descendre automatiquement au dernier message
@@ -422,7 +437,7 @@ public class GroupeDiscussion : MonoBehaviour
                     float hb = hm - (yb - y);
                     float lb;
                     if (msg.photo != null) lb = lmax;
-                    else lb = Mathf.Min(lmax, s.CalcSize(new GUIContent(msg.texte)).x + 2f);
+                    else lb = Mathf.Min(lmax, s.CalcSize(new GUIContent(Affiche(msg))).x + 2f);
                     float xb = moiMsg ? zone.width - m - lb : m + avatar + 8 * k;
                     Rect bulle = new Rect(xb, yb, lb, hb - (msg.coeurs > 0 ? 8 * k : 0f));
 
@@ -438,7 +453,7 @@ public class GroupeDiscussion : MonoBehaviour
                         GUI.color = moiMsg ? new Color(0.0f, 0.52f, 1f) : new Color(0.20f, 0.20f, 0.22f);
                         GUI.Box(bulle, GUIContent.none, styleArrondi);
                         GUI.color = Color.white;
-                        GUI.Label(bulle, msg.texte, s);
+                        GUI.Label(bulle, Affiche(msg), s);
                     }
                     if (!moiMsg && dernierDuGroupe) Avatar(new Rect(m, bulle.yMax - avatar, avatar, avatar), NomAuteur(msg.auteur));
                     if (msg.coeurs > 0)
@@ -483,8 +498,8 @@ public class GroupeDiscussion : MonoBehaviour
         if (msg.photo != null) h = lmax * msg.photo.height / Mathf.Max(1f, msg.photo.width) + 6 * k;
         else
         {
-            float lb = Mathf.Min(lmax, s.CalcSize(new GUIContent(msg.texte)).x + 2f);
-            h = s.CalcHeight(new GUIContent(msg.texte), lb);
+            float lb = Mathf.Min(lmax, s.CalcSize(new GUIContent(Affiche(msg))).x + 2f);
+            h = s.CalcHeight(new GUIContent(Affiche(msg)), lb);
         }
         if (msg.auteur != MOI && (i == 0 || messages[i - 1].auteur != msg.auteur)) h += 16 * k;
         if (msg.coeurs > 0) h += 8 * k;
@@ -533,11 +548,11 @@ public class GroupeDiscussion : MonoBehaviour
         GUIStyle t = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold, wordWrap = true };
         t.normal.textColor = new Color(0.3f, 0.6f, 1f);
         GUI.Label(new Rect(x, y, l, 80), debut ? "Le groupe des contrebandiers" : "Le groupe apres la nuit", t);
-        GUIStyle s = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true };
+        GUIStyle s = new GUIStyle(GUI.skin.label) { fontSize = 17, wordWrap = true };
         s.normal.textColor = new Color(1f, 1f, 1f, 0.8f);
         GUI.Label(new Rect(x, y + 90, l, 200),
-            (debut ? "Lis bien : ils te donnent les infos de la nuit (barrages, police...).\n\n" : "") +
-            "Clic : message suivant\nMaintenir ESPACE : plus vite\nECHAP : fermer" +
+            (debut ? "Les infos de la nuit.\nLa traduction en francais est sous chaque message.\n\n" : "") +
+            "Clic : message suivant\nMaintenir ESPACE : plus vite\nECHAP : passer" +
             (debut ? "" : "\n\nTu peux la relire depuis le menu : bouton DISCUSSION."), s);
     }
 

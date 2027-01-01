@@ -69,7 +69,7 @@ public class ApparenceVoiture : MonoBehaviour
         return null;
     }
 
-    // Remettre les plaques (au debut de l'intro : Ba5ano va les enlever devant toi)
+    // Remettre les plaques (au debut de l'intro : Zgaw va les enlever devant toi)
     public void RemettrePlaques()
     {
         foreach (bool arriere in new[] { true, false })
@@ -149,10 +149,17 @@ public class ApparenceVoiture : MonoBehaviour
         get { Retrouver(); return benne; }
     }
 
+    Transform autocollantsSur;
+
     void Retrouver()
     {
         Transform a = transform.Find(NOM);
         if (a == null) return;
+        if (Application.isPlaying && autocollantsSur != a)
+        {
+            autocollantsSur = a;   // les phrases en derja devant et derriere
+            try { AutocollantsVoiture.Poser(a); } catch (System.Exception e) { Debug.LogException(e); }
+        }
         pivotVolant = a.Find("Pivot volant");
         pivotTete = a.Find("Chauffeur/Pivot tete");
         benne = a.Find("Chargement");
@@ -162,6 +169,9 @@ public class ApparenceVoiture : MonoBehaviour
         if (matBidonVert == null) matBidonVert = Mat(new Color(0.20f, 0.45f, 0.22f));
         if (matBouchon == null) matBouchon = Mat(new Color(0.08f, 0.08f, 0.08f));
         if (matCorde == null) matCorde = Mat(new Color(0.70f, 0.55f, 0.30f));
+        // Bidons en plastique : un peu satines. Corde : mate.
+        Surface(matBidonJaune, 0.38f, 0f); Surface(matBidonBleu, 0.38f, 0f); Surface(matBidonBlanc, 0.35f, 0f);
+        Surface(matBidonVert, 0.38f, 0f); Surface(matBouchon, 0.25f, 0f); Surface(matCorde, 0.05f, 0f);
     }
 
     void Update()
@@ -264,7 +274,16 @@ public class ApparenceVoiture : MonoBehaviour
         Material grisFonce = Mat(new Color(0.25f, 0.25f, 0.27f));
         Material interieur = Mat(new Color(0.16f, 0.15f, 0.15f));
         Material tissu = Mat(new Color(0.28f, 0.27f, 0.26f));
-        Material verre = Verre(new Color(0.45f, 0.60f, 0.70f, 0.30f));
+        Material verre = Verre(new Color(0.32f, 0.40f, 0.45f, 0.38f));   // vitre teintee, reflete le ciel
+
+        // Phase 5 : vraies surfaces (apparence seulement, rien ne change dans la conduite)
+        Surface(blanc, 0.62f, 0f);       // peinture de carrosserie satinee
+        Surface(noirMat, 0.12f, 0f);     // pneus, caoutchouc
+        Surface(plastique, 0.22f, 0f);   // pare-chocs, retros, plastiques
+        Surface(chrome, 0.75f, 0.5f);    // metal clair (pas 100 % metal : sinon il prend la couleur bleue du ciel)
+        Surface(grisFonce, 0.35f, 0.3f); // jantes, metal peint
+        Surface(interieur, 0.18f, 0f);
+        Surface(tissu, 0.05f, 0f);
         Material phare = Lumineux(new Color(1f, 0.97f, 0.85f), 2.5f);
         Material clignotant = Lumineux(new Color(1f, 0.55f, 0.05f), 1.2f);
         Material feu = Lumineux(new Color(0.9f, 0.05f, 0.05f), 1.5f);
@@ -774,16 +793,17 @@ public class ApparenceVoiture : MonoBehaviour
     {
         GameObject go = GameObject.CreatePrimitive(type);
         go.name = nom;
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = pos;
-        go.transform.localScale = taille;
-        go.GetComponent<Renderer>().sharedMaterial = mat;
+        // (Phase 5) collision retiree AVANT d'accrocher la piece a la voiture (sinon erreur "Concave Mesh Collider")
         Collider col = go.GetComponent<Collider>();
         if (col != null)
         {
             col.enabled = false;   // decoration seulement : aucune collision
-            Detruire(col);
+            if (Application.isPlaying) Object.DestroyImmediate(col); else Detruire(col);
         }
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localScale = taille;
+        go.GetComponent<Renderer>().sharedMaterial = mat;
         return go.transform;
     }
 
@@ -828,7 +848,7 @@ public class ApparenceVoiture : MonoBehaviour
         GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
         q.name = "Image";
         Collider c = q.GetComponent<Collider>();
-        if (c != null) Detruire(c);
+        if (c != null) Object.DestroyImmediate(c);   // (Phase 5) tout de suite : sinon erreur "Concave Mesh Collider" sous la voiture
         q.transform.SetParent(p, false);
         q.transform.localPosition = new Vector3(0f, 0f, 0.0115f);
         q.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
@@ -875,6 +895,14 @@ public class ApparenceVoiture : MonoBehaviour
         return m;
     }
 
+    // Brillance et metal d'un materiau (Phase 5)
+    static void Surface(Material m, float lisse, float metal)
+    {
+        if (m == null) return;
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", lisse);
+        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metal);
+    }
+
     // Vitre transparente (URP ou Standard)
     static Material Verre(Color c)
     {
@@ -897,7 +925,7 @@ public class ApparenceVoiture : MonoBehaviour
             m.SetInt("_ZWrite", 0);
             m.EnableKeyword("_ALPHABLEND_ON");
         }
-        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.9f);
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.95f);
         m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         return m;
     }

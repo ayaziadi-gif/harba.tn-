@@ -5,6 +5,7 @@ using UnityEngine;
 // Plus le temps passe, plus le soleil monte et le ciel devient clair.
 // Quand il est haut : "Le soleil s'est leve" = mission ratee (voir GestionMissions).
 // Ajoute automatiquement par GestionMissions : rien a placer dans la scene.
+// Avec "Graphismes HD" coche (Options Jeu), le soleil et les couleurs viennent de GraphismesHD (ambiances).
 public class LeverSoleil : MonoBehaviour
 {
     Light soleil;
@@ -22,6 +23,9 @@ public class LeverSoleil : MonoBehaviour
         if (soleil != null) RenderSettings.sun = soleil;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
+
+        // Graphismes HD : materiaux plus realistes (sable mat, asphalte satine...)
+        if (GraphismesHD.Actif) GraphismesHD.Instance.AmeliorerMateriaux();
     }
 
     void LateUpdate()
@@ -32,6 +36,11 @@ public class LeverSoleil : MonoBehaviour
         float p = Mathf.Clamp01(GestionMissions.ProgressionSoleil);
         float hauteur = Mathf.Lerp(4f, 38f, p);                  // degres au-dessus de l'horizon
         soleil.transform.rotation = Quaternion.Euler(hauteur, 210f, 0f);   // soleil devant, un peu a droite
+
+        // Graphismes HD : l'ambiance choisie (aube, jour, fin d'apres-midi, nuit) place le soleil,
+        // regle le ciel, la brume et la lumiere (voir GraphismesHD.cs et Options Jeu -> Ambiance)
+        if (GraphismesHD.Actif) { GraphismesHD.Instance.AppliquerSoleil(soleil, p); return; }
+
         soleil.color = Color.Lerp(couleurAube, couleurJour, p);
         soleil.intensity = Mathf.Lerp(0.7f, 1.3f, p);
         soleil.shadows = LightShadows.Soft;

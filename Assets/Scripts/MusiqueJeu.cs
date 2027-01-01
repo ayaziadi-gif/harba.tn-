@@ -17,13 +17,74 @@ using System.Collections.Generic;
 public class MusiqueJeu : MonoBehaviour
 {
     public static MusiqueJeu Instance { get; private set; }
+    // Pour la scene de la radio dans l'introduction : silence (3 h du matin), puis la musique de la route
+    public static bool Silence, RadioRoute;
+    // La radio du pick-up : 0 = Oud de nuit (calme), 1 = Mezoued (darbouka), 2 = Turbo (ghaita rapide)
+    // Ecoute = la station qu'on entend pendant le choix (-1 = rien). Station = celle choisie pour la route.
+    public static int Ecoute = -1;
+    public static int Station = 1;
     const int FREQ = 22050;
 
     enum Ambiance { Aucune, Menu, Route, Poursuite }
     static readonly Dictionary<Ambiance, AudioClip> cache = new Dictionary<Ambiance, AudioClip>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void Reinitialiser() { Instance = null; cache.Clear(); }
+    static void Reinitialiser() { Instance = null; cache.Clear(); Silence = false; RadioRoute = false; Ecoute = -1; stations = null; }
+
+    // ------------------------------------------------------------------ LES STATIONS DE LA RADIO
+    // = TOUTES tes chansons (plus de 25 secondes) dans Assets/Resources/Sons (ou Resources/Musiques),
+    // quel que soit leur nom. Si tu n'en as aucune : les 3 musiques du jeu (oud, mezoued, ghaita).
+    static List<AudioClip> stations;
+    public static List<AudioClip> Stations()
+    {
+        if (stations != null) return stations;
+        stations = new List<AudioClip>();
+        foreach (string dossier in new[] { "Sons", "Musiques", "Musique", "Chansons" })
+            foreach (AudioClip c in Resources.LoadAll<AudioClip>(dossier))
+                if (c != null && c.length >= 25f && !c.name.StartsWith("voix_") && !stations.Contains(c)) stations.Add(c);
+        stations.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        if (stations.Count == 0)
+        {
+            stations.Add(Clip(Ambiance.Menu));
+            stations.Add(Clip(Ambiance.Route));
+            stations.Add(Clip(Ambiance.Poursuite));
+        }
+        string liste = "";
+        foreach (AudioClip c in stations) liste += (liste == "" ? "" : ", ") + c.name;
+        Debug.Log("[Radio] " + stations.Count + " station(s) : " + liste);
+        return stations;
+    }
+
+    public static int NombreStations { get { return Stations().Count; } }
+
+    public static AudioClip StationClip(int i)
+    {
+        List<AudioClip> l = Stations();
+        return l.Count == 0 ? null : l[((i % l.Count) + l.Count) % l.Count];
+    }
+
+    // Le nom affiche sur la radio (le nom du fichier, joli)
+    public static string NomStation(int i)
+    {
+        AudioClip c = StationClip(i);
+        if (c == null) return "";
+        string n = c.name;
+        if (n.StartsWith("genere_") || n.StartsWith("Musique "))
+        {
+            if (c == Clip(Ambiance.Menu)) return "OUD DE NUIT";
+            if (c == Clip(Ambiance.Poursuite)) return "TURBO GHAITA";
+            return "MEZOUED STAR";
+        }
+        n = n.Replace("musique_", "").Replace('_', ' ').Replace('-', ' ').Trim();
+        return n.ToUpperInvariant();
+    }
+
+    public static bool StationEstTaChanson(int i)
+    {
+        AudioClip c = StationClip(i);
+        return c != null && !c.name.StartsWith("genere_") && c != cacheGenere(Ambiance.Menu) && c != cacheGenere(Ambiance.Route) && c != cacheGenere(Ambiance.Poursuite);
+    }
+    static AudioClip cacheGenere(Ambiance a) { return cache.TryGetValue(a, out AudioClip c) && c != null && c.name.StartsWith("genere_") ? c : null; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void AuLancement()
@@ -57,6 +118,7 @@ public class MusiqueJeu : MonoBehaviour
             pistes[i] = a;
         }
         coupee = PlayerPrefs.GetInt("musique_coupee", 0) == 1;
+        Station = PlayerPrefs.GetInt("radio_station", Station);   // la derniere station choisie a la radio
         if (coupee) Debug.LogWarning("[Musique] La musique est COUPEE (touche M). Appuie sur M pour la remettre.");
         Diagnostic();
     }
@@ -120,10 +182,16 @@ public class MusiqueJeu : MonoBehaviour
             if (police) finPoursuite = Time.unscaledTime + 4f;
             if (o.musiquePoursuite && Time.unscaledTime < finPoursuite) voulue = Ambiance.Poursuite;
         }
-        if (voulue != actuelle) Changer(voulue);
+        if (RadioRoute) voulue = Ambiance.Route;
+        // la radio : la station qu'on ecoute (pendant le choix), sinon sur la route la station choisie
+        AudioClip clipVoulu;
+        if (Ecoute >= 0) clipVoulu = StationClip(Ecoute);
+        else if (voulue == Ambiance.Route) clipVoulu = StationClip(Station);
+        else clipVoulu = Clip(voulue);
+        if (clipVoulu != null && clipVoulu != pistes[active].clip) Changer(voulue, clipVoulu);
 
         // Volumes (fondu)
-        float cible = (o.avecMusique && !coupee) ? o.volumeMusique : 0f;
+        float cible = (o.avecMusique && !coupee && !Silence) ? o.volumeMusique : 0f;
         float vitesseFondu = Time.unscaledDeltaTime / 1.2f;
         for (int i = 0; i < 2; i++)
         {
@@ -135,14 +203,14 @@ public class MusiqueJeu : MonoBehaviour
         if (cible > 0f && !pistes[active].isPlaying && pistes[active].clip != null) pistes[active].Play();
     }
 
-    void Changer(Ambiance nouvelle)
+    void Changer(Ambiance nouvelle, AudioClip clip)
     {
-        Debug.Log("[Musique] " + actuelle + " -> " + nouvelle);
+        Debug.Log("[Musique] " + actuelle + " -> " + nouvelle + " (" + clip.name + ")");
         if (actuelle != Ambiance.Aucune) { messageAmbiance = Time.unscaledTime + 2.5f; }
         actuelle = nouvelle;
         active = 1 - active;
         AudioSource a = pistes[active];
-        a.clip = Clip(nouvelle);
+        a.clip = clip;
         a.volume = 0f;
         a.time = 0f;
         a.Play();
@@ -153,8 +221,9 @@ public class MusiqueJeu : MonoBehaviour
         if (Time.unscaledTime < messageAmbiance && !GroupeDiscussion.Ouverte)
         {
             GUIStyle p = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.LowerLeft };
-            bool tien = TonFichier(actuelle);
-            string t2 = "Musique : " + actuelle.ToString().ToUpper() + (tien ? "  (ta chanson)" : "  (musique du jeu)");
+            AudioClip cl = pistes[active] != null ? pistes[active].clip : null;
+            bool tien = cl != null && !cl.name.StartsWith("genere_");
+            string t2 = "Musique : " + (cl != null ? cl.name.Replace("musique_", "").ToUpper() : "") + (tien ? "  (ta chanson)" : "  (musique du jeu)");
             p.normal.textColor = new Color(0f, 0f, 0f, 0.7f);
             GUI.Label(new Rect(15, Screen.height - 37, 500, 26), t2, p);
             p.normal.textColor = new Color(1f, 0.85f, 0.4f);

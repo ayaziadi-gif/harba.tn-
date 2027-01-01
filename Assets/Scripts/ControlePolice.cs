@@ -4,8 +4,8 @@ using UnityEngine.InputSystem;
 // Contrebande Tunisie - le CONTROLE DE POLICE au premier barrage (scene de film)
 // 1. Avant le premier barrage, la police fait signe : le pick-up s'arrete tout seul
 // 2. Le policier marche jusqu'a la vitre : "Les papiers... win mechi hal wa9t ?"
-// 3. Ba5ano invente une histoire. Le policier va regarder l'arriere du pick-up...
-// 4. Gros plan sur Ba5ano : il sent que la police va trouver la sel3a (coeur qui bat)
+// 3. Zgaw invente une histoire. Le policier va regarder l'arriere du pick-up...
+// 4. Gros plan sur Zgaw : il sent que la police va trouver la sel3a (coeur qui bat)
 // 5. Il ECRASE L'ACCELERATEUR : le pick-up part tres vite, le barrage est force, la poursuite commence !
 // ESPACE = passer directement a la fuite. Une seule fois par partie (etape 1).
 // Case a cocher : GenerateurRoutes -> Options Jeu -> Police -> Avec Controle Police.
@@ -29,7 +29,7 @@ public class ControlePolice : MonoBehaviour
     Phase phase = Phase.Arret;
     float tPhase, tTotal;
     float freinage;
-    string nom = "Ba5ano";
+    string nom = "Zgaw";
     string sousTitre = "", qui = "";
     float prochainBattement;
     float finFuite;

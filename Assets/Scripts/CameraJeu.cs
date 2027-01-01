@@ -104,10 +104,17 @@ public class CameraJeu : MonoBehaviour
     void OnGUI()
     {
         if (!GestionMissions.EnJeu || Pause) return;
-        GUIStyle aide = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.LowerRight };
-        aide.normal.textColor = Interieur ? new Color(1f, 1f, 1f, 0.75f) : new Color(0f, 0f, 0f, 0.6f);
-        GUI.Label(new Rect(0, Screen.height - 30, Screen.width - 14, 26),
-                  Interieur ? "C : vue arriere" : "C : vue interieure", aide);
+        GUIStyle aide = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        aide.normal.textColor = Color.white;
+        // (Phase 5) Au-dessus du compteur de vitesse, sur un petit fond sombre (net de jour comme de nuit)
+        string ta = Interieur ? "C : vue arriere" : "C : vue interieure";
+        float la = aide.CalcSize(new GUIContent(ta)).x + 16f;
+        Rect ra = new Rect(Screen.width - la - 14f, Screen.height - 178f, la, 24f);
+        Color ca = GUI.color;
+        GUI.color = new Color(0f, 0f, 0f, 0.55f);
+        GUI.DrawTexture(ra, Texture2D.whiteTexture);
+        GUI.color = ca;
+        GUI.Label(ra, ta, aide);
         if (!Interieur || voiture == null) return;
 
         float kmh = voiture.VitesseKmh;

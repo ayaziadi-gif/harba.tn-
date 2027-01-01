@@ -840,7 +840,7 @@ public class BoutiqueTenues : MonoBehaviour
                   StyleUI.Texte(1.25f, StyleUI.A(StyleUI.Creme, 0.65f), TextAnchor.MiddleCenter));
     }
 
-    static readonly string[] nomsOnglets = { "COIFFES", "HAUTS", "BAS", "CHAUSSURES", "BIJOUX & ACC." };
+    static readonly string[] nomsOnglets = { "COIFFES", "HAUTS", "BAS", "PIEDS", "ACCESS." };
 
     void EcranEssayage(float W, float H, float u)
     {
@@ -899,7 +899,11 @@ public class BoutiqueTenues : MonoBehaviour
             StyleUI.Cadre(rp, StyleUI.A(Color.white, 0.3f));
             float tx = rp.xMax + u * 0.9f, tl = r.xMax - tx - u * 0.6f;
             GUI.Label(new Rect(tx, r.y + u * 0.6f, tl, u * 2.6f), art.nom, StyleUI.Texte(1.6f, StyleUI.Creme, TextAnchor.UpperLeft, true));
-            GUI.Label(new Rect(tx, r.y + u * 3.1f, tl, u * 3f), art.detail, StyleUI.Texte(1.15f, StyleUI.A(StyleUI.Creme, 0.78f), TextAnchor.UpperLeft, false, false, true));
+            // la description s'arrete AU-DESSUS de "ACHETE / PORTE / prix" (plus de chevauchement)
+            float hd = Mathf.Max(u * 1.2f, (r.yMax - u * 2.6f) - (r.y + u * 3.0f));
+            GUIStyle sDet = StyleUI.Texte(1.05f, StyleUI.A(StyleUI.Creme, 0.78f), TextAnchor.UpperLeft, false, false, true);
+            sDet.clipping = TextClipping.Clip;
+            GUI.Label(new Rect(tx, r.y + u * 3.0f, tl, hd), art.detail, sDet);
             string etat = porte ? "<color=#FFCC52>✔ PORTE</color>" : (achete ? "<color=#7FE0A0>ACHETE</color>" : art.prix + " DT");
             GUI.Label(new Rect(tx, r.yMax - u * 2.4f, tl, u * 2f), etat, StyleUI.Texte(1.4f, StyleUI.Or, TextAnchor.UpperRight, true));
             if (GUI.Button(r, GUIContent.none, GUIStyle.none)) Essayer(art);

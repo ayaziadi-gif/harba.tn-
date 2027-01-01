@@ -223,7 +223,8 @@ public class DecorMenu : MonoBehaviour
         HerosAccueil.IgnorerPourLeSol(v);
 
         // les autres personnages debloques trainent autour
-        Vector3[] places = { new Vector3(-3.9f, 0f, -1.3f), new Vector3(-0.5f, 0f, 3.6f), new Vector3(-4.9f, 0f, 0.4f) };
+        // (Phase 5) la 2e place etait derriere les boutons du menu : maintenant a l'arriere du pick-up, bien visible
+        Vector3[] places = { new Vector3(-3.9f, 0f, -1.3f), new Vector3(-3.0f, 0f, -2.8f), new Vector3(-4.9f, 0f, 0.4f) };
         float[] angles = { -60f, -20f, -80f };
         int n = 0;
         foreach (Heros.Fiche f in Heros.Tous)
@@ -238,9 +239,10 @@ public class DecorMenu : MonoBehaviour
         }
 
         // lanterne en cuivre posee par terre + lumieres chaudes
-        Transform lant = ModeleHeros.Pivot(accueil, "Lanterne", new Vector3(-3.0f, 0f, 1.9f));
-        Lanterne(lant, 0.9f);
-        Lumiere(accueil, "Lumiere lanterne", new Vector3(-3.0f, 1.2f, 1.9f), new Color(1f, 0.62f, 0.3f), 3.2f, 9f);
+        // (Phase 5) plus petite et un peu derriere le personnage, contre le pick-up : elle ne coupe plus l'image en deux
+        Transform lant = ModeleHeros.Pivot(accueil, "Lanterne", new Vector3(-1.5f, 0f, -0.9f));
+        Lanterne(lant, 0.6f);
+        Lumiere(accueil, "Lumiere lanterne", new Vector3(-1.6f, 1.0f, -0.6f), new Color(1f, 0.62f, 0.3f), 3.2f, 9f);
         Lumiere(accueil, "Lumiere bleue (contre-jour)", new Vector3(-2.6f, 2.6f, -1.6f), new Color(0.35f, 0.55f, 1f), 2.5f, 7f);
         Lumiere(accueil, "Lumiere visage", new Vector3(-3.5f, 1.9f, 3.2f), new Color(1f, 0.85f, 0.7f), 1.6f, 6f);
     }
@@ -682,7 +684,7 @@ public class DecorMenu : MonoBehaviour
                 HerosVivant h = HerosVivant.Creer(f, o, Quaternion.Euler(0f, 180f, 0f), cabine, sil);
                 yield return null;
                 yield return null;
-                Vector3 tete = h.PointVisage;
+                Vector3 tete = PointPortrait(h);
                 c.transform.position = tete + new Vector3(0.12f, 0.02f, -1.25f);
                 c.transform.LookAt(tete + new Vector3(0f, -0.06f, 0f));
                 c.targetTexture = rt;
@@ -695,6 +697,20 @@ public class DecorMenu : MonoBehaviour
         }
         c.targetTexture = null;
         Destroy(cabine.gameObject);
+    }
+
+    // (Phase 5) Le visage pour la photo : entre la base de la tete et le haut du crane (d'apres la taille reelle
+    // du modele). Avant, le point visait au-dessus de la tete : on voyait le carrelage et le haut du crane.
+    static Vector3 PointPortrait(HerosVivant h)
+    {
+        Vector3 p = h.PointVisage;
+        if (h.Os == null || h.Os.tete == null) return p;
+        float haut = float.MinValue;
+        foreach (Renderer r in h.GetComponentsInChildren<Renderer>())
+            if (r.enabled && !(r is ParticleSystemRenderer)) haut = Mathf.Max(haut, r.bounds.max.y);
+        Vector3 baseTete = h.Os.tete.position;
+        if (haut == float.MinValue || haut < baseTete.y + 0.05f || haut > baseTete.y + 0.6f) haut = baseTete.y + 0.25f;
+        return new Vector3(baseTete.x, Mathf.Lerp(baseTete.y, haut, 0.45f), baseTete.z);
     }
 
     // ------------------------------------------------------------------ VITRINE (ecran des resultats)

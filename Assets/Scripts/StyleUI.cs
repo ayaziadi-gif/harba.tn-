@@ -300,11 +300,36 @@ public static class StyleUI
         GUI.color = a;
     }
 
+    // Un texte place entre deux pixels devient flou ou "casse" : on le cale toujours sur des pixels entiers.
+    public static Rect Net(Rect r)
+    {
+        return new Rect(Mathf.Round(r.x), Mathf.Round(r.y), Mathf.Round(r.width), Mathf.Round(r.height));
+    }
+
     public static void Ombre(Rect r, string t, GUIStyle s, float dist = 2f, float alpha = 0.75f)
     {
+        r = Net(r);
+        dist = Mathf.Max(1f, Mathf.Round(dist));
         Color c = s.normal.textColor;
         s.normal.textColor = new Color(0f, 0f, 0f, alpha * c.a);
         GUI.Label(new Rect(r.x + dist, r.y + dist, r.width, r.height), t, s);
+        s.normal.textColor = c;
+        GUI.Label(r, t, s);
+    }
+
+    // Texte bien lisible sur n'importe quel fond : contour sombre tout autour + ombre portee
+    public static void TexteContour(Rect r, string t, GUIStyle s, float epaisseur = 2f)
+    {
+        r = Net(r);
+        epaisseur = Mathf.Max(1f, Mathf.Round(epaisseur));
+        Color c = s.normal.textColor;
+        s.normal.textColor = new Color(0f, 0f, 0f, 0.85f * c.a);
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                if (dx != 0 || dy != 0)
+                    GUI.Label(new Rect(r.x + dx * epaisseur, r.y + dy * epaisseur, r.width, r.height), t, s);
+        s.normal.textColor = new Color(0f, 0f, 0f, 0.5f * c.a);
+        GUI.Label(new Rect(r.x + epaisseur * 2f, r.y + epaisseur * 2f, r.width, r.height), t, s);
         s.normal.textColor = c;
         GUI.Label(r, t, s);
     }
@@ -334,14 +359,14 @@ public static class StyleUI
         Rect fond = new Rect(r.x - u * 0.6f, r.y, r.width + u * 0.6f, r.height);
         Panneau(fond, A(Color.Lerp(Nuit, accent, 0.25f), 0.25f + s * 0.55f));
         Rectangle(new Rect(r.x - u * 0.6f, r.y + r.height * 0.18f, u * 0.35f, r.height * 0.64f), A(accent, 0.35f + s * 0.65f));
-        float dx = s * u * 1.6f;
-        GUIStyle t = TexteBouton(r.height * 0.42f / u, actif ? A(Creme, 0.92f + s * 0.08f) : A(Creme, 0.35f), TextAnchor.MiddleLeft, false, true);
+        float dx = Mathf.Round(s * u * 1.6f);
+        GUIStyle t = TexteBouton(r.height * 0.42f / u, actif ? (dessus ? Color.white : A(Creme, 0.95f)) : A(Creme, 0.35f), TextAnchor.MiddleLeft, false, true);
         Rect rt = new Rect(r.x + u * 1.2f + dx, r.y + (string.IsNullOrEmpty(sous) ? 0f : -r.height * 0.14f), r.width, r.height);
-        Ombre(rt, titre, t, 2f, 0.6f);
+        Ombre(rt, titre, t, 1f, 0.7f);
         if (!string.IsNullOrEmpty(sous))
         {
-            GUIStyle st = TexteBouton(r.height * 0.25f / u, A(Color.Lerp(Creme, accent, 0.35f), (actif ? 0.65f : 0.3f) + s * 0.3f), TextAnchor.MiddleLeft);
-            GUI.Label(new Rect(r.x + u * 1.25f + dx, r.y + r.height * 0.27f, r.width, r.height), sous, st);
+            GUIStyle st = TexteBouton(r.height * 0.25f / u, actif ? A(Color.Lerp(Creme, Color.white, s), 0.8f + s * 0.2f) : A(Creme, 0.35f), TextAnchor.MiddleLeft);
+            Ombre(new Rect(r.x + u * 1.25f + dx, r.y + r.height * 0.27f, r.width, r.height), sous, st, 1f, 0.6f);
         }
         if (!string.IsNullOrEmpty(badge))
         {
@@ -363,7 +388,7 @@ public static class StyleUI
         bool dessus = !bloque && r.Contains(Event.current.mousePosition);
         float s = Survol(id, dessus || choisi);
         float u = Unite;
-        Rect rr = new Rect(r.x, r.y - s * u * 0.4f, r.width, r.height);
+        Rect rr = Net(new Rect(r.x, r.y - s * u * 0.4f, r.width, r.height));
         Panneau(new Rect(rr.x + u * 0.3f, rr.y + u * 0.5f, rr.width, rr.height), A(Color.black, 0.35f));
         Panneau(rr, bloque ? A(new Color(0.12f, 0.12f, 0.14f), 0.85f) : A(Color.Lerp(new Color(0.08f, 0.1f, 0.16f), accent, choisi ? 0.35f : 0.12f + s * 0.1f), 0.92f));
         Rectangle(new Rect(rr.x + u, rr.y, rr.width - u * 2f, u * 0.3f), A(accent, bloque ? 0.25f : 0.5f + s * 0.5f));
@@ -407,6 +432,9 @@ public static class StyleUI
         Panneau(r, A(Color.Lerp(Nuit, c, 0.2f + s * 0.4f), actif ? 0.85f : 0.4f));
         Cadre(r, A(c, 0.35f + s * 0.6f));
         GUIStyle t = TexteBouton(r.height * 0.4f / Unite, actif ? Creme : A(Creme, 0.4f), TextAnchor.MiddleCenter, true);
+        // (Phase 5) le texte reste dans le bouton : on le reduit s'il est trop long
+        float place = r.width - Unite * 1.4f, lt = t.CalcSize(new GUIContent(texte)).x;
+        if (lt > place && lt > 1f) t.fontSize = Mathf.Max(9, Mathf.FloorToInt(t.fontSize * place / lt));
         GUI.Label(r, texte, t);
         if (dessus) Curseur(r);
         return actif && GUI.Button(r, GUIContent.none, GUIStyle.none);

@@ -62,3 +62,18 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Copies du projet faites par erreur dans Packages/ et ProjectSettings/ (gardees sur le PC, pas sur Git)
+/[Pp]ackages/*
+!/[Pp]ackages/manifest.json
+!/[Pp]ackages/packages-lock.json
+/[Pp]roject[Ss]ettings/.vscode/
+/[Pp]roject[Ss]ettings/[Aa]ssets/
+/[Pp]roject[Ss]ettings/[Pp]ackages/
+/[Pp]roject[Ss]ettings/[Pp]roject[Ss]ettings/
+/[Pp]roject[Ss]ettings/.gitignore
+/[Pp]roject[Ss]ettings/.gitattributes
+/[Pp]roject[Ss]ettings/*.slnx
+
+# Anciennes sauvegardes de scripts (l'historique Git les remplace)
+/[Ss]auvegardes/

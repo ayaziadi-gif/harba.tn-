@@ -326,7 +326,7 @@ public static class ModeleHeros
             }
             case Heros.Haut.Blouson:
             {
-                // Blouson en daim (haut1) ouvert sur une chemise sombre (haut2) : le look de Ba5ano
+                // Blouson en daim (haut1) ouvert sur une chemise sombre (haut2) : le look de Zgaw
                 Material daim = a.Mat(L.haut1, 0.08f), daimFonce = a.Mat(L.haut1 * 0.78f, 0.08f), chemise = a.Mat(L.haut2, 0.25f);
                 Piece(t, "Chemise", new Vector3(0f, 0.36f, 0f), new Vector3(0.38f * lg, 0.52f, 0.215f), chemise);
                 Piece(t, "Col chemise", new Vector3(0f, 0.61f, 0.01f), new Vector3(0.17f, 0.05f, 0.17f), chemise, PrimitiveType.Cylinder);
@@ -606,6 +606,17 @@ public static class ModeleHeros
             }
             else Piece(t, "Medaille", new Vector3(0f, 0.455f, 0.137f + zv), new Vector3(0.035f, 0.035f, 0.006f), m, PrimitiveType.Cylinder).localRotation = Quaternion.Euler(90f, 0f, 0f);
         }
+        if (L.A(Heros.Accessoire.Kofiya))
+        {
+            // la kofiya noire et blanche : un col autour du cou + deux pans devant
+            Material mk = a.Mat(Color.white, 0.05f);
+            Texture2D tk = ModeleReel.TextureKofiyaPublique();
+            mk.mainTexture = tk;
+            if (mk.HasProperty("_BaseMap")) mk.SetTexture("_BaseMap", tk);
+            Piece(t, "Kofiya col", new Vector3(0f, 0.6f, 0f), new Vector3(0.36f * lg, 0.08f, 0.27f + zv * 2f), mk);
+            for (int c = -1; c <= 1; c += 2)
+                Piece(t, "Kofiya pan", new Vector3(c * 0.075f, 0.42f, 0.13f + zv), new Vector3(0.1f, 0.34f, 0.014f), mk).localRotation = Quaternion.Euler(0f, 0f, c * 4f);
+        }
         if (L.A(Heros.Accessoire.Boucles))
         {
             for (int c = -1; c <= 1; c += 2)
@@ -734,6 +745,22 @@ public static class ModeleHeros
         // La tete devient un enfant direct du chauffeur (le volant la fait tourner, la vue interieure la cache)
         os.tete.name = "Pivot tete";
         os.tete.SetParent(ch, true);
+
+        // Le personnage realiste (Mixamo) assis au volant, s'il existe (avec l'animation "Driving" ou "Sitting Idle")
+        if (ModeleReel.Disponible(f, true))
+        {
+            Transform siege = new GameObject("Siege (hanches)").transform;
+            siege.SetParent(ch, false);
+            siege.position = (os.hancheG.position + os.hancheD.position) * 0.5f;
+            ModeleReel reel = ModeleReel.Creer(f, L, ch, 1.78f * 0.92f, true);
+            if (reel != null)
+            {
+                reel.AlignerSur = siege;
+                reel.CacherTeteInterieur = true;
+                reel.Jouer(ModeleReel.Anim.Assis, 0f);
+                ModeleReel.CacherFormes(ch);
+            }
+        }
         new GameObject(NomMarque(f)).transform.SetParent(ch, false);
         return ch;
     }
@@ -761,7 +788,7 @@ public static class ModeleHeros
     // ------------------------------------------------------------------ Outils
 
     // Nom du repere pose dans le chauffeur : change quand le personnage OU sa tenue change
-    public static string NomMarque(Heros.Fiche f) { return "Marque " + f.id + " " + Tenues.Signature(f); }
+    public static string NomMarque(Heros.Fiche f) { return "Marque " + f.id + " " + Tenues.Signature(f) + (ModeleReel.Disponible(f, true) ? " reel" : ""); }
 
     public static Transform Pivot(Transform parent, string nom, Vector3 pos)
     {

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Contrebande Tunisie - un PERSONNAGE simple en formes (meme style que l'introduction au the)
-// Utilise par la nouvelle intro (Ba5ano) et par le controle de police (le policier).
+// Utilise par la nouvelle intro (Zgaw) et par le controle de police (le policier).
 // Il sait : marcher vers un point, s'accroupir, lever le bras, tenir un objet dans la main.
 // Cree par le code : rien a placer dans la scene.
 public class Personnage : MonoBehaviour
@@ -12,11 +12,13 @@ public class Personnage : MonoBehaviour
     public Transform Main { get; private set; }
     public Transform Tete { get; private set; }
     float phase;
-    Transform[] ignorer;   // objets a ne pas prendre pour le sol (la voiture)
+    Transform[] ignorer;
+    ModeleReel reel;   // le personnage realiste (Mixamo), s'il existe
+    public bool Realiste { get { return reel != null; } }   // objets a ne pas prendre pour le sol (la voiture)
 
     public static Personnage Creer(Sorte sorte, Vector3 position, Quaternion rotation, ApparenceVoiture app, params Transform[] aIgnorer)
     {
-        GameObject go = new GameObject(sorte == Sorte.Policier ? "Policier" : "Ba5ano");
+        GameObject go = new GameObject(sorte == Sorte.Policier ? "Policier" : "Zgaw");
         Personnage p = go.AddComponent<Personnage>();
         p.ignorer = aIgnorer;
         p.Construire(sorte, app);
@@ -32,6 +34,7 @@ public class Personnage : MonoBehaviour
         Vector3 d = cible - transform.position;
         d.y = 0f;
         if (d.magnitude < 0.08f) { Pose(0f, 0f, 0f); return true; }
+        if (reel != null) reel.Jouer(ModeleReel.Anim.Marche);
         transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(d.normalized), 400f * Time.deltaTime);
         transform.position = Sol(transform.position + d.normalized * Mathf.Min(vitesse * Time.deltaTime, d.magnitude));
         float avant = Mathf.Sin(phase);
@@ -63,6 +66,12 @@ public class Personnage : MonoBehaviour
     // accroupi : 0 a 1 ; brasAvant / brasLeve : en degres (bras droit seulement si brasDroitSeul)
     public void Pose(float accroupi, float brasAvant, float brasLeve, bool brasDroitSeul = false)
     {
+        if (reel != null)
+        {
+            if (accroupi > 0.3f) reel.Jouer(ModeleReel.Anim.Ramasser);
+            else if (brasAvant > 50f && brasLeve < 1f) reel.Jouer(ModeleReel.Anim.Telephone);
+            else reel.Jouer(ModeleReel.Anim.Attente);
+        }
         racine.localPosition = new Vector3(0f, -0.38f * accroupi, 0f);
         hancheG.localRotation = Quaternion.Euler(-75f * accroupi, 0f, 0f);
         hancheD.localRotation = Quaternion.Euler(-75f * accroupi, 0f, 0f);
@@ -76,7 +85,8 @@ public class Personnage : MonoBehaviour
     {
         if (objet == null) return;
         objet.SetParent(Main, true);
-        objet.localPosition = decalage;
+        if (reel != null) objet.position = Main.position + transform.forward * 0.06f;   // (les os Mixamo ne sont pas orientes pareil)
+        else objet.localPosition = decalage;
     }
 
     Vector3 Sol(Vector3 p)
@@ -104,9 +114,18 @@ public class Personnage : MonoBehaviour
             // Le personnage choisi dans la galerie (ModeleHeros.cs), avec sa tenue et son visage
             try
             {
-                ModeleHeros.Os os = ModeleHeros.ConstruireDebout(racine, Tenues.LookPorte(Heros.Choisi));
+                Heros.Look look = Tenues.LookPorte(Heros.Choisi);
+                ModeleHeros.Os os = ModeleHeros.ConstruireDebout(racine, look);
                 hancheG = os.hancheG; hancheD = os.hancheD; epauleG = os.epauleG; epauleD = os.epauleD;
                 Main = os.mainD; Tete = os.tete;
+                // le personnage realiste (Mixamo) s'il est dans Resources/Personnages
+                reel = ModeleReel.Creer(Heros.Choisi, look, transform);
+                if (reel != null)
+                {
+                    ModeleReel.CacherFormes(racine);
+                    if (reel.Main != null) Main = reel.Main;
+                    if (reel.Tete != null) Tete = reel.Tete;
+                }
                 if (os.canne != null) os.canne.gameObject.SetActive(false);   // les mains sont prises (plaque, telephone)
                 Transform couffin = os.mainG != null ? os.mainG.Find("Couffin") : null;
                 if (couffin != null) couffin.gameObject.SetActive(false);

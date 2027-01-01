@@ -78,7 +78,7 @@ public class TableauDeBord : MonoBehaviour
         bool barrageOk = kmh <= LIMITE_BARRAGE;
         styleInfo.normal.textColor = barrageOk ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.8f, 0.6f);
         GUI.Label(new Rect(cadre.x + 12f, cadre.y + 82f, l - 24f, 24f),
-                  barrageOk ? "BARRAGE OK (30 km/h max)" : "Barrage : ralentis a 30 km/h", styleInfo);
+                  barrageOk ? "BARRAGE OK" : "BARRAGE : 30 max", styleInfo);
     }
 
     void PreparerStyles()

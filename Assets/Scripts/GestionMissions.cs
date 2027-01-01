@@ -127,7 +127,7 @@ public partial class GestionMissions : MonoBehaviour
     float finSousTitre;
     Etat retourStory = Etat.Menu;
     bool controleFait;              // le controle de police (premier barrage) est deja passe
-    ZoneBarrage barrageFui;         // le barrage ou Ba5ano s'est enfui : il compte comme force
+    ZoneBarrage barrageFui;         // le barrage ou Zgaw s'est enfui : il compte comme force
     float debutCinematique;   // securite : si la fin bloque, on affiche quand meme les resultats
 
     const float CHARGE_PLEINE = 1000f;   // la voiture est pleine (58 bidons)
@@ -324,7 +324,8 @@ public partial class GestionMissions : MonoBehaviour
             EnJeu = false;
             string nomVoie = voie.nom;
             // D'abord la discussion de groupe des contrebandiers (les nouvelles infos), puis l'introduction
-            if (OptionsJeu.Actuel.avecStoryFin && OptionsJeu.Actuel.avecStoryDebut) StartCoroutine(DiscussionDebut(p, nomVoie));
+            // (avec la nouvelle intro, les messages du groupe sont DANS le film, facon serie : pas de telephone avant)
+            if (OptionsJeu.Actuel.avecStoryFin && OptionsJeu.Actuel.avecStoryDebut && !OptionsJeu.Actuel.introCourte) StartCoroutine(DiscussionDebut(p, nomVoie));
             else JouerIntroduction(p, nomVoie);
         }
         else
@@ -356,6 +357,7 @@ public partial class GestionMissions : MonoBehaviour
             try
             {
                 IntroCinema ic = gameObject.AddComponent<IntroCinema>();
+                try { ic.Infos = InfosDuDepart(nomVoie); } catch (System.Exception e) { Debug.LogException(e); }   // pour la carte "TA MISSION"
                 ic.Jouer(voiture, apparence, ThePlusProche(p), () => DemarrerCourse(false));
                 return;
             }
@@ -366,7 +368,7 @@ public partial class GestionMissions : MonoBehaviour
     }
 
     // La discussion de groupe AVANT de partir : le chef et le guetteur donnent les nouvelles infos
-    // (route, barrages, vitesse de la police...) et Ba5ano ecrit "cc les babies, tw inchallah...".
+    // (route, barrages, vitesse de la police...) et Zgaw ecrit "cc les babies, tw inchallah...".
     // A la fin de la partie, la meme discussion continue (le lien entre le debut et la fin).
     IEnumerator DiscussionDebut(Vector3 p, string nomVoie)
     {
@@ -508,7 +510,7 @@ public partial class GestionMissions : MonoBehaviour
         }
         if (etat == Etat.Course) SurveillerPoursuites();   // le personnage parle quand la police arrive / est semee
 
-        // Le controle de police au premier barrage (etape 1) : Ba5ano s'arrete... puis s'enfuit
+        // Le controle de police au premier barrage (etape 1) : Zgaw s'arrete... puis s'enfuit
         if (etat == Etat.Course && !controleFait && etapeCourante == 1 && OptionsJeu.Actuel.avecControlePolice
             && PoliceChasseur.PoursuitesEnCours == 0 && !voiture.EstRetournee)
         {
@@ -560,7 +562,7 @@ public partial class GestionMissions : MonoBehaviour
 
     void PasserBarrage(ZoneBarrage b, float kmh)
     {
-        if (b == barrageFui) kmh = Mathf.Max(kmh, 45f);   // Ba5ano s'est enfui du controle : barrage force
+        if (b == barrageFui) kmh = Mathf.Max(kmh, 45f);   // Zgaw s'est enfui du controle : barrage force
         etapeCourante = Mathf.Min(nombreEtapes, b.index + 1);
         if (kmh <= 31f && Random.value < GarageVoiture.ChanceVue() * Heros.FacteurFouille)
         {
@@ -575,7 +577,7 @@ public partial class GestionMissions : MonoBehaviour
         }
         else if (kmh <= 31f)
         {
-            float tchatche = Heros.FacteurControle;   // Ba5ano : la tchatche = bonus x2
+            float tchatche = Heros.FacteurControle;   // Zgaw : la tchatche = bonus x2
             PointPolice.Ajouter(Mathf.RoundToInt(200 * tchatche), "Controle passe a " + b.nom + " !  +" + Mathf.RoundToInt(20 * tchatche) + " DT");
             DireHeros(Heros.Moment.BarragePasse, 1.6f);
             Message("CONTROLE PASSE (" + Mathf.RoundToInt(kmh) + " km/h)  -  Etape " + etapeCourante, new Color(0.4f, 1f, 0.5f), 3f);
@@ -740,37 +742,37 @@ public partial class GestionMissions : MonoBehaviour
         if (etat == Etat.Cinematique || etat == Etat.Story || etat == Etat.Generique || etat == Etat.Controle) return;   // la fin et la story ont leur propre ecran
 
         GUIStyle st = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperRight };
-        st.normal.textColor = Color.black;
+        st.normal.textColor = Color.white;   // texte blanc avec contour noir : lisible sur le ciel comme sur la route
 
         if (etat == Etat.Course || etat == Etat.Compte)
         {
             GUIStyle g = new GUIStyle(st) { alignment = TextAnchor.UpperLeft };
             string route = NomRoute(Route);
             float reste = coursArrivee != null ? Mathf.Max(0f, coursArrivee.zEntree - voiture.transform.position.z) : 0f;
-            GUI.Label(new Rect(14, 110, 760, 30), route + "  -  Etape " + etapeCourante + " / " + nombreEtapes + "  -  Niveau " + Niveau, g);
-            GUI.Label(new Rect(14, 140, 760, 30), "Sfax : " + Mathf.RoundToInt(reste) + " m", g);
+            StyleUI.TexteContour(new Rect(14, 110, 760, 30), route + "  -  Etape " + etapeCourante + " / " + nombreEtapes + "  -  Niveau " + Niveau, g);
+            StyleUI.TexteContour(new Rect(14, 140, 760, 30), "Sfax : " + Mathf.RoundToInt(reste) + " m", g);
             int bidons = Mathf.Clamp(Mathf.RoundToInt(voiture.chargeKg / 17f), 0, ApparenceVoiture.BIDONS_MAX);
-            GUI.Label(new Rect(14, 170, 760, 30), "Bidons : " + bidons + " / " + ApparenceVoiture.BIDONS_MAX, g);
+            StyleUI.TexteContour(new Rect(14, 170, 760, 30), "Bidons : " + bidons + " / " + ApparenceVoiture.BIDONS_MAX, g);
 
             // Argent : le total, et ce que la course rapporte deja en bonus
             if (OptionsJeu.Actuel.avecArgent)
             {
                 GUIStyle dt = new GUIStyle(st);
-                dt.normal.textColor = new Color(0.05f, 0.35f, 0.05f);
-                GUI.Label(new Rect(Screen.width - 460, 70, 450, 30),
+                dt.normal.textColor = new Color(0.45f, 1f, 0.45f);
+                StyleUI.TexteContour(new Rect(Screen.width - 460, 70, 450, 30),
                           "Argent : " + Argent.Texte(Argent.Total), dt);
             }
             if (PoliceChasseur.PoursuitesEnCours > 0)
             {
                 GUIStyle a = new GUIStyle(st);
-                a.normal.textColor = new Color(0.85f, 0.1f, 0.1f);
-                GUI.Label(new Rect(Screen.width - 460, 100, 450, 30), "Police derriere toi : " + PoliceChasseur.PoursuitesEnCours, a);
+                a.normal.textColor = new Color(1f, 0.35f, 0.3f);
+                StyleUI.TexteContour(new Rect(Screen.width - 460, 100, 450, 30), "Police derriere toi : " + PoliceChasseur.PoursuitesEnCours, a);
             }
             JaugeArrestation();
 
-            GUIStyle petit = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.LowerLeft };
-            petit.normal.textColor = new Color(0f, 0f, 0f, 0.6f);
-            GUI.Label(new Rect(14, Screen.height - 30, 900, 26), "Barrage : moins de 30 km/h   -   K : klaxon   -   P : reparer   -   ECHAP : menu   -   M : musique", petit);
+            GUIStyle petit = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerLeft };
+            petit.normal.textColor = new Color(1f, 1f, 1f, 0.95f);
+            StyleUI.TexteContour(new Rect(14, Screen.height - 30, 900, 26), "Barrage : moins de 30 km/h   -   K : klaxon   -   P : reparer   -   ECHAP : menu   -   M : musique   -   R : radio", petit);
         }
 
         if (Time.time < finMessage && message != "")
@@ -838,7 +840,7 @@ public partial class GestionMissions : MonoBehaviour
 
         GUIStyle titre = new GUIStyle(GUI.skin.label) { fontSize = 44, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         titre.normal.textColor = new Color(1f, 0.85f, 0.3f);
-        GUI.Label(new Rect(x, y, l, 56), "WIN EL HARBA", titre);
+        GUI.Label(new Rect(x, y, l, 56), "CONTREBANDE TUNISIE", titre);
         if (OptionsJeu.Actuel.avecArgent)
         {
             GUIStyle dt = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };

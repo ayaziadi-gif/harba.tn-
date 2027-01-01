@@ -2,7 +2,7 @@ using UnityEngine;
 using System.Collections.Generic;
 
 // Contrebande Tunisie - les PERSONNAGES JOUABLES (fiches, deblocage, sauvegarde, atouts, repliques)
-// 6 personnages : Ba5ano (au depart), Ba5ana, Mehdi "El Flech", Rym, Khalti Mongia, 3am Hedi.
+// 6 personnages : Zgaw (au depart), Ba5ana, Mehdi "El Flech", Rym, Khalti Mongia, 3am Hedi.
 // - Chaque livraison reussie a Sfax compte. Les personnages se debloquent selon le nombre de livraisons
 //   (ou le niveau 3 gagne pour 3am Hedi).
 // - Le personnage choisi conduit le pick-up, joue l'intro, parle pendant la mission (en derja)
@@ -26,6 +26,7 @@ public static class Heros
         Aucun = 0, LunettesSoleil = 1, LunettesTete = 2, Lunettes = 4, ChaineOr = 8, Boucles = 16,
         Collier = 32, SacCuir = 64, Banane = 128, Canne = 256, Tasbi7 = 512, CureDent = 1024,
         Ecouteurs = 2048, Bracelets = 4096, Couffin = 8192, Montre = 16384, ChaineArgent = 32768,
+        Kofiya = 65536,   // le foulard noir et blanc sur les epaules (dessine sur les personnages realistes)
     }
 
     [System.Serializable]
@@ -69,6 +70,7 @@ public static class Heros
         public string atoutNom, atoutTexte;
         public int livraisonsRequises;     // 0 = disponible des le debut
         public bool requiertNiveau3;       // debloque en gagnant le niveau 3 (trajet complet)
+        public int niveauRequis;           // > 0 : debloque quand ce NIVEAU est debloque (la nouvelle regle)
         public Color theme;                // couleur des cartes
         public Demarche demarche;
         public Look look;
@@ -78,6 +80,8 @@ public static class Heros
         {
             get
             {
+                if (niveauRequis > 1) return "Debloque le NIVEAU " + niveauRequis;
+                if (niveauRequis == 1) return "Disponible des le debut";
                 if (requiertNiveau3) return "Gagne le NIVEAU 3 (trajet complet, etape 1 -> Sfax)";
                 if (livraisonsRequises <= 0) return "Disponible des le debut";
                 return "Reussis " + livraisonsRequises + " livraison" + (livraisonsRequises > 1 ? "s" : "") + " a Sfax";
@@ -90,6 +94,7 @@ public static class Heros
             get
             {
                 if (Debloque(this)) return 1f;
+                if (niveauRequis > 1) return Mathf.Clamp01((NiveauActuel - 1) / (float)(niveauRequis - 1));
                 if (requiertNiveau3) return PlayerPrefs.GetInt("heros_niveau3_gagne", 0) == 1 ? 1f : Mathf.Clamp01((PlayerPrefs.GetInt("niveau_debloque", 1) - 1) / 3f);
                 return Mathf.Clamp01(Livraisons / (float)Mathf.Max(1, livraisonsRequises));
             }
@@ -100,10 +105,13 @@ public static class Heros
             get
             {
                 if (Debloque(this)) return "DEBLOQUE";
+                if (niveauRequis > 1) return "Niveau " + NiveauActuel + " / " + niveauRequis;
                 if (requiertNiveau3) return "Niveau 3 pas encore gagne";
                 return Mathf.Min(Livraisons, livraisonsRequises) + " / " + livraisonsRequises + " livraisons";
             }
         }
+
+        public Fiche Clone() { return (Fiche)MemberwiseClone(); }
 
         public string Dire(Moment m)
         {
@@ -116,7 +124,66 @@ public static class Heros
     // ------------------------------------------------------------------ La liste
 
     static List<Fiche> tous;
-    public static List<Fiche> Tous { get { if (tous == null) Creer(); return tous; } }
+    public static List<Fiche> Tous { get { if (tous == null) { Creer(); Reorganiser(); } return tous; } }
+
+    // Le niveau le plus haut debloque (meme cle que GestionMissions)
+    public static int NiveauActuel { get { return Mathf.Clamp(PlayerPrefs.GetInt("niveau_debloque", 1), 1, 3); } }
+
+    // LES 5 PERSONNAGES (demande d'aya) : Zgaw, Ba5ana, Ba5ano, Zarga, Serpent.
+    // Pas de titre, pas d'histoire, pas d'atout ecrit : ils sont bloques, et se debloquent avec les niveaux :
+    //   niveau 1 : Zgaw     niveau 2 : Ba5ana + Ba5ano     niveau 3 : Zarga + Serpent
+    static void Reorganiser()
+    {
+        Fiche zgaw = Trouver("ba5ano"), ba5ana = Trouver("ba5ana"), mehdi = Trouver("mehdi"), rym = Trouver("rym"), hedi = Trouver("hedi");
+        List<Fiche> l = new List<Fiche>();
+        if (zgaw != null) { zgaw.niveauRequis = 1; l.Add(zgaw); }
+        if (ba5ana != null) { ba5ana.niveauRequis = 2; l.Add(ba5ana); }
+        if (mehdi != null)
+        {
+            // Ba5ano : jeune, barbe de 3 jours (il garde les repliques de Mehdi)
+            Fiche f = Copier(mehdi, "ba5an", "Ba5ano", 2, new Color(0.30f, 0.65f, 0.95f), Demarche.Sautillante);
+            f.look.barbeCourte = true;
+            l.Add(f);
+        }
+        if (hedi != null && mehdi != null)
+        {
+            // Zarga : peau plus foncee, carrure large, calme
+            Fiche f = Copier(hedi, "zarga", "Zarga", 3, new Color(0.25f, 0.55f, 0.85f), Demarche.Frimeur);
+            f.look = mehdi.look.Copie();
+            f.look.peau = new Color(0.45f, 0.31f, 0.22f);
+            f.look.barbeCourte = true; f.look.moustache = false; f.look.barbe = false;
+            f.look.largeur = 1.15f; f.look.taille = 1.04f; f.look.ventre = 0f;
+            f.look.accessoires = Accessoire.Aucun;
+            l.Add(f);
+        }
+        if (rym != null && mehdi != null)
+        {
+            // Serpent : mince, rapide, moustache fine
+            Fiche f = Copier(rym, "serpent", "Serpent", 3, new Color(0.35f, 0.80f, 0.40f), Demarche.Dynamique);
+            f.look = mehdi.look.Copie();
+            f.look.peau = new Color(0.70f, 0.52f, 0.40f);
+            f.look.cheveux = Cheveux.Degrade; f.look.moustache = true; f.look.sourcilsEpais = true;
+            f.look.largeur = 0.95f; f.look.taille = 1.06f; f.look.ventre = 0f;
+            l.Add(f);
+        }
+        foreach (Fiche f in l)
+        {
+            f.titre = ""; f.age = ""; f.origine = ""; f.personnalite = ""; f.histoire = ""; f.phrase = "";
+            f.atoutNom = ""; f.atoutTexte = "";
+            f.livraisonsRequises = 0; f.requiertNiveau3 = false;
+        }
+        tous = l;
+    }
+
+    static Fiche Copier(Fiche source, string id, string nom, int niveau, Color theme, Demarche d)
+    {
+        Fiche f = source.Clone();
+        f.id = id; f.nom = nom; f.niveauRequis = niveau; f.theme = theme; f.demarche = d;
+        f.femme = false;
+        f.look = source.look.Copie();
+        f.repliques = new Dictionary<Moment, string[]>(source.repliques);
+        return f;
+    }
 
     public static Fiche Trouver(string id)
     {
@@ -137,6 +204,7 @@ public static class Heros
     public static bool Debloque(Fiche f)
     {
         if (f == null) return false;
+        if (f.niveauRequis > 0) return NiveauActuel >= f.niveauRequis;
         if (f.livraisonsRequises <= 0 && !f.requiertNiveau3) return true;
         return PlayerPrefs.GetInt("heros_ok_" + f.id, 0) == 1;
     }
@@ -146,7 +214,7 @@ public static class Heros
         get { int n = 0; foreach (Fiche f in Tous) if (Debloque(f)) n++; return n; }
     }
 
-    // Le personnage choisi (s'il n'est pas debloque : Ba5ano)
+    // Le personnage choisi (s'il n'est pas debloque : Zgaw)
     public static Fiche Choisi
     {
         get
@@ -174,7 +242,8 @@ public static class Heros
             if (f.id == "ba5ano")
             {
                 string n = OptionsJeu.Actuel.nomChauffeur;
-                return string.IsNullOrEmpty(n) ? "Ba5ano" : n;
+                // (ancienne scene : le champ garde peut-etre encore "Ba5ano" -> on affiche Zgaw)
+                return (string.IsNullOrEmpty(n) || n == "Ba5ano") ? "Zgaw" : n;
             }
             return f.nom;
         }
@@ -184,6 +253,7 @@ public static class Heros
     public static List<Fiche> APresenter()
     {
         List<Fiche> l = new List<Fiche>();
+        if (l.Count == 0) return l;   // plus de cinematique de deblocage : le personnage est juste debloque
         string s = PlayerPrefs.GetString("heros_a_presenter", "");
         foreach (string id in s.Split(','))
         {
@@ -239,6 +309,7 @@ public static class Heros
     {
         List<Fiche> n = new List<Fiche>();
         foreach (Fiche f in Tous) Debloquer(f, n);
+        PlayerPrefs.SetInt("niveau_debloque", 3);
         PlayerPrefs.Save();
     }
 
@@ -257,7 +328,7 @@ public static class Heros
     // ------------------------------------------------------------------ Les ATOUTS (lus pendant la partie)
 
     static bool AAtout(Atout a) { return Choisi.atout == a; }
-    // Controle passe calmement : points multiplies (Ba5ano : la tchatche)
+    // Controle passe calmement : points multiplies (Zgaw : la tchatche)
     public static float FacteurControle { get { return AAtout(Atout.Tchatche) ? 2f : 1f; } }
     // Chance d'etre fouille au barrage (Ba5ana : le charme et l'aplomb)
     public static float FacteurFouille { get { return AAtout(Atout.Charme) ? 0.5f : 1f; } }
@@ -278,10 +349,10 @@ public static class Heros
     {
         tous = new List<Fiche>();
 
-        // ============================================================ 1. BA5ANO, l'homme ba5an
+        // ============================================================ 1. ZGAW, l'homme ba5an
         Fiche f = new Fiche
         {
-            id = "ba5ano", nom = "Ba5ano", titre = "L'HOMME BA5AN", age = "35 ans", origine = "Ben Guerdane",
+            id = "ba5ano", nom = "Zgaw", titre = "L'HOMME BA5AN", age = "35 ans", origine = "Ben Guerdane",
             personnalite = "Frimeur, provocateur, sur de lui... et toujours une excuse prete.",
             histoire = "Le roi autoproclame de la route Ben Guerdane - Sfax. Blouson en daim, barbe de trois jours, " +
                        "regard de cinema : il dit qu'il n'a jamais ete arrete. Personne n'a jamais verifie.",
@@ -310,7 +381,7 @@ public static class Heros
         R(f, Moment.BarragePasse, "Sa7a ya chef, el familia labes ? Yalla bslema.", "Chfamma ? Ena wlid el 7ouma, ya chef.");
         R(f, Moment.BarrageForce, "Bye bye ya 7akem, 3andi rendez-vous !", "Taw yetfakrouni... ama mouch taw.");
         R(f, Moment.Poursuite, "Ya5i 3aychin 3la dhahri ? Jibouni ken tnajmou !", "Zid zid... el m3allem ma yetchedch.");
-        R(f, Moment.Semee, "Kima dima. Ena el m3allem.", "Mchaw ! 9oulelhom Ba5ano fet.");
+        R(f, Moment.Semee, "Kima dima. Ena el m3allem.", "Mchaw ! 9oulelhom Zgaw fet.");
         R(f, Moment.Victoire, "9oultelkom ! Ena el m3allem w ena el ra2is !", "Sfax tefra7 bia, ya jma3a !");
         R(f, Moment.Defaite, "Ma3leha... el ghalta 3al karhba, mouch 3liya.", "Hedhi ghaltet el GPS, mouch ana.");
         R(f, Moment.Choix, "Rje3 el m3allem !");
@@ -323,7 +394,7 @@ public static class Heros
         {
             id = "ba5ana", nom = "Ba5ana", titre = "LA FEMME BA5ANA", age = "32 ans", origine = "Medenine",
             personnalite = "Audacieuse, expressive, la repartie la plus rapide du sud.",
-            histoire = "Elle a appris a conduire dans les pistes du desert avec son pere. Elle dit que Ba5ano " +
+            histoire = "Elle a appris a conduire dans les pistes du desert avec son pere. Elle dit que Zgaw " +
                        "lui doit tout, lui dit le contraire. Turban noue, creoles en or et veste brodee : elle ne passe pas inapercue.",
             phrase = "Chkoun 9allek ennsa ma ysou9ouch ? Ija o9e3ed jnebi w chouf.",
             femme = true, atout = Atout.Charme, atoutNom = "L'APLOMB",
@@ -342,7 +413,7 @@ public static class Heros
             },
         };
         R(f, Moment.Menu, "Ena mouch ba5ana... ena 3andi caractere. Famma far9.",
-                          "Ba5ano m3allem ? Hhhh, ya rabbi a3tina el sabr.",
+                          "Zgaw m3allem ? Hhhh, ya rabbi a3tina el sabr.",
                           "Taw nwarrikom kifech tetsou9 el karhba.",
                           "Rak tchouf fiya barcha... na3ref, na3ref.");
         R(f, Moment.Depart, "Yalla ya l7lowa, el sel3a lazemha toussel.", "Hezz rassek, Sfax testanna fina.");
